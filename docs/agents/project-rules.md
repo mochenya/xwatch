@@ -17,7 +17,7 @@
 
 - 写入监控账号时自动去除 `username` 前导 `@`。
 - `accounts` 表仅保存主动监控的目标账号（不存头像、简介等展示冗余字段，不混入被引用/被转发帖子的外部作者）。
-- 首次同步成功后必须持久化不可变的 `platform_id`；后续同步优先用 `platform_id` 查询，发现 `username` 或 `display_name` 变更时自动更新。
+- 首次同步成功后必须持久化不可变的 `platform_id`；时间线没有可用账号资料时查询资料接口，后续同步优先用 `platform_id` 查询，发现 `username` 或 `display_name` 变更时自动更新。
 
 ## 配置优先级
 

@@ -1,0 +1,68 @@
+# xwatch
+
+xwatch 是本地单机的 X 账号分组监控工具：从公开账号采集时间线，将帖子与事件保存在 SQLite，并提供无状态查询。一个账号可以属于多个分组；原创、引用、纯转发和回复分别记录为时间线事件，同一帖子只存一份。
+
+## 安装
+
+需要 Go 1.27.4 或更高版本。在源码目录执行：
+
+```bash
+go install ./cmd/xwatch
+```
+
+也可以在源码目录执行 `make build`，生成 `bin/xwatch`。运行 `xwatch --help` 或 `xwatch <命令> --help` 查看参数。
+
+## 快速开始
+
+```bash
+xwatch group add ai --desc 'AI 相关账号'
+xwatch account add example --group ai
+xwatch sync --group ai
+xwatch posts list --group ai --from 7d
+xwatch account export > accounts.json
+xwatch account import accounts.json
+```
+
+将 `example` 替换为要监控的公开账号。同步需要网络；首次默认只抓取一页，增量默认最多五页，可通过 `--max-pages` 调整。查询、名单管理及导入导出使用本地数据库。删除分组会保留账号；删除账号会删除其时间线事件，但保留帖子。
+
+业务结果以 JSON 输出到标准输出，诊断和日志输出到标准错误；`--compact` 可输出单行 JSON。同步部分账号失败时仍输出完整结果，并返回退出码 4；其他退出码见 [CLI 契约](docs/agents/cli.md)。
+
+## 配置
+
+默认配置文件为 `~/.config/xwatch/config.toml`，默认数据库为 `~/.local/share/xwatch/xwatch.db`；设置 `XDG_CONFIG_HOME` 和 `XDG_DATA_HOME` 可更改默认目录。配置文件可省略；`xwatch config show` 查看合并结果。优先级为命令行参数、环境变量、配置文件、内置默认值。
+
+```toml
+db = "~/.local/share/xwatch/xwatch.db"
+
+[fxembed]
+base_url = "https://api.fxtwitter.com"
+user_agent = "xwatch/0.1"
+timeout = "15s"
+request_interval = "200ms"
+
+[sync]
+concurrency = 2
+default_max_pages = 5
+hydrate_articles = true
+
+[log]
+level = "info"
+format = "text"
+```
+
+全局参数包括 `--config`、`--db`、`--log-level`、`--log-format` 和 `--compact`。对应环境变量分别为 `XWATCH_CONFIG`、`XWATCH_DB`、`XWATCH_LOG_LEVEL`、`XWATCH_LOG_FORMAT`；其他配置可用 `XWATCH_FXEMBED_BASE_URL`、`XWATCH_FXEMBED_USER_AGENT`、`XWATCH_FXEMBED_TIMEOUT`、`XWATCH_FXEMBED_REQUEST_INTERVAL`、`XWATCH_SYNC_CONCURRENCY`、`XWATCH_SYNC_DEFAULT_MAX_PAGES`、`XWATCH_SYNC_HYDRATE_ARTICLES` 覆盖。
+
+导入文件格式与 `account export` 一致：
+
+```json
+{
+  "groups": [{"name": "ai", "description": "AI 相关账号"}],
+  "accounts": [{"username": "example", "groups": ["ai"], "active": true}]
+}
+```
+
+导入会先处理分组，再逐个处理账号；如中途失败，之前成功处理的内容仍会保留。对已有账号再次导入会更新启用状态并追加分组关系。
+
+## 开发验证
+
+`make check` 执行格式检查、静态检查、离线竞态测试和构建。可通过 `XWATCH_LIVE_ACCOUNT=<公开账号> make test-live` 单独验证真实数据源；该测试不包含在默认门禁中。
