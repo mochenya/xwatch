@@ -1,0 +1,36 @@
+# 私人开发记录、本地技能与环境文件
+.tasks/
+docs/adr/
+.agents/
+skills-lock.json
+.env
+.env.*
+config.toml
+*.local.toml
+
+# Go 构建与测试产物
+bin/
+dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+
+# 本地 SQLite 数据库文件
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
