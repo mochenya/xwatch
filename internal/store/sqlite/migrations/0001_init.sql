@@ -1,0 +1,12 @@
+CREATE TABLE groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, platform_id TEXT, username TEXT NOT NULL UNIQUE COLLATE NOCASE, display_name TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, last_synced_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE UNIQUE INDEX idx_accounts_platform_id ON accounts(platform_id) WHERE platform_id IS NOT NULL;
+CREATE TABLE group_accounts (group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, PRIMARY KEY(group_id,account_id));
+CREATE INDEX idx_group_accounts_account ON group_accounts(account_id,group_id);
+CREATE TABLE posts (id TEXT PRIMARY KEY, url TEXT NOT NULL DEFAULT '', author_id TEXT NOT NULL DEFAULT '', author_username TEXT NOT NULL DEFAULT '', author_name TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', published_at INTEGER NOT NULL, quoted_post_id TEXT, reply_to_post_id TEXT, media_json TEXT, raw_json TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX idx_posts_published_at ON posts(published_at DESC);
+CREATE INDEX idx_posts_quoted_post_id ON posts(quoted_post_id) WHERE quoted_post_id IS NOT NULL;
+CREATE TABLE timeline_events (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE, event_type TEXT NOT NULL CHECK(event_type IN ('original','quote','repost','reply')), discovered_at INTEGER NOT NULL, UNIQUE(account_id,post_id,event_type));
+CREATE INDEX idx_events_account_discovered ON timeline_events(account_id,discovered_at DESC,id DESC);
+CREATE INDEX idx_events_discovered ON timeline_events(discovered_at DESC,id DESC);
+CREATE INDEX idx_events_post_id ON timeline_events(post_id);
