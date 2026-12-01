@@ -137,3 +137,11 @@ type QueryTimelineResult struct {
 	Count int                  `json:"count"`
 	Items []TimelineItemDTO    `json:"items"`
 }
+
+// FetchPostRequest 描述按 ID 或链接直拉单条帖子的选项。
+type FetchPostRequest struct {
+	Target          string `json:"target"`
+	Save            *bool  `json:"save,omitempty"`
+	HydrateArticles *bool  `json:"hydrate_articles,omitempty"`
+	IncludeMedia    *bool  `json:"include_media,omitempty"`
+}

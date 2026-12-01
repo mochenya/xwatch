@@ -25,10 +25,13 @@ func (source) FetchTimeline(_ context.Context, r provider.FetchTimelineRequest) 
 	if r.Username == "broken" {
 		return provider.TimelinePage{}, fmt.Errorf("数据源不可用")
 	}
-	return provider.TimelinePage{Profile: &provider.AccountProfile{PlatformID: "123", Username: r.Username}, Records: []provider.FetchedRecord{{Type: domain.Original, Post: provider.FetchedPost{Post: domain.Post{ID: "1", Content: "hello", PublishedAt: time.Unix(1700000000, 0)}}}}}, nil
+	return provider.TimelinePage{Profile: &provider.AccountProfile{PlatformID: "123", Username: r.Username}, Records: []provider.FetchedRecord{{Type: domain.Original, Post: domain.Post{ID: "1", Content: "hello", PublishedAt: time.Unix(1700000000, 0)}}}}, nil
 }
-func (source) FetchPost(context.Context, string) (provider.FetchedPost, error) {
-	return provider.FetchedPost{}, fmt.Errorf("unavailable")
+func (source) FetchPost(_ context.Context, id string) (domain.Post, error) {
+	if id == "404" {
+		return domain.Post{}, fmt.Errorf("帖子不存在: %w", domain.ErrNotFound)
+	}
+	return domain.Post{ID: id, URL: "https://x.com/user/status/" + id, Content: "fetched " + id, PublishedAt: time.Unix(1700000001, 0), Media: []domain.MediaItem{{Type: "photo", URL: "https://example.test/p.jpg"}}}, nil
 }
 func TestCLI(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -63,11 +66,27 @@ func TestCLI(t *testing.T) {
 	for _, tt := range []struct {
 		args []string
 		code int
-	}{{[]string{"posts", "list", "--from", "bad"}, 2}, {[]string{"sync", "--group", "ai", "--account", "good"}, 2}, {[]string{"account", "rm", "missing"}, 3}, {[]string{"posts", "list", "--unknown"}, 2}} {
+	}{{[]string{"posts", "list", "--from", "bad"}, 2}, {[]string{"sync", "--group", "ai", "--account", "good"}, 2}, {[]string{"account", "rm", "missing"}, 3}, {[]string{"posts", "list", "--unknown"}, 2}, {[]string{"posts", "fetch", "https://x.com/i/article/123"}, 2}, {[]string{"posts", "fetch", "404"}, 3}} {
 		code, out, _ := run("", tt.args...)
 		if code != tt.code || out != "" {
 			t.Errorf("%v: %d %q", tt.args, code, out)
 		}
+	}
+	code, out, stderr = run("", "posts", "fetch", "https://x.com/user/status/99", "--no-save", "--no-media")
+	if code != 0 || !json.Valid([]byte(out)) || !strings.Contains(out, `"fetched 99"`) || strings.Contains(out, `"media"`) || stderr != "" {
+		t.Fatalf("fetch no-save %d %s %s", code, out, stderr)
+	}
+	code, _, _ = run("", "posts", "get", "99")
+	if code != 3 {
+		t.Fatalf("expected 99 not saved, got %d", code)
+	}
+	code, out, stderr = run("", "posts", "fetch", "https://x.com/user/status/88")
+	if code != 0 || !json.Valid([]byte(out)) || !strings.Contains(out, `"fetched 88"`) || !strings.Contains(out, `"media"`) || stderr != "" {
+		t.Fatalf("fetch save %d %s %s", code, out, stderr)
+	}
+	code, out, stderr = run("", "posts", "get", "https://x.com/user/status/88")
+	if code != 0 || !json.Valid([]byte(out)) || !strings.Contains(out, `"fetched 88"`) || stderr != "" {
+		t.Fatalf("get by url %d %s %s", code, out, stderr)
 	}
 	code, out, _ = run("", "account", "export")
 	if code != 0 || !json.Valid([]byte(out)) {

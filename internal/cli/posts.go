@@ -60,7 +60,7 @@ func (r *runner) postsCmd() *cobra.Command {
 	f.IntVar(&limit, "limit", 50, "每页条数：1–200（默认 50）")
 	f.IntVar(&offset, "offset", 0, "跳过的事件数（默认 0）")
 	var getNoMedia bool
-	get := &cobra.Command{Use: "get <post-id>", Short: "按 ID 获取单条帖子", Long: "按帖子 ID 获取正文及最多两层引用上下文，结果输出为 JSON。", Args: exact(1), RunE: func(cmd *cobra.Command, args []string) error {
+	get := &cobra.Command{Use: "get <post-id|url>", Short: "按 ID 或链接获取本地单条帖子", Long: "按帖子 ID 或含 /status/<id> 的 X 链接从本地数据库获取正文及最多两层引用上下文，结果输出为 JSON。", Example: "  xwatch posts get 2127233446582091963\n  xwatch posts get https://x.com/ChrisHKAI/status/2127233446582091963", Args: exact(1), RunE: func(cmd *cobra.Command, args []string) error {
 		v, err := r.engine.GetPost(cmd.Context(), args[0])
 		if err != nil {
 			return err
@@ -71,6 +71,26 @@ func (r *runner) postsCmd() *cobra.Command {
 		return r.write(v)
 	}}
 	get.Flags().BoolVar(&getNoMedia, "no-media", false, "不返回媒体链接（默认包含）")
-	c.AddCommand(list, get)
+
+	var fetchNoSave, fetchNoMedia, fetchNoHydrate bool
+	fetch := &cobra.Command{Use: "fetch <post-id|url>", Short: "从上游直接拉取单条帖子", Long: "按帖子 ID 或含 /status/<id> 的 X 链接直接从上游获取完整正文及最多两层引用上下文；默认写入本地 posts 表（不添加监控账号，不写入时间线事件），结果输出为 JSON。", Example: "  xwatch posts fetch 2127233446582091963\n  xwatch posts fetch https://x.com/ChrisHKAI/status/2127233446582091963 --no-save", Args: exact(1), RunE: func(cmd *cobra.Command, args []string) error {
+		save := !fetchNoSave
+		includeMedia := !fetchNoMedia
+		req := app.FetchPostRequest{Target: args[0], Save: &save, IncludeMedia: &includeMedia}
+		if cmd.Flags().Changed("no-hydrate-articles") {
+			v := !fetchNoHydrate
+			req.HydrateArticles = &v
+		}
+		v, err := r.engine.FetchPost(cmd.Context(), req)
+		if err != nil {
+			return err
+		}
+		return r.write(v)
+	}}
+	fetch.Flags().BoolVar(&fetchNoSave, "no-save", false, "仅输出结果，不写入本地数据库（默认写入 posts 表）")
+	fetch.Flags().BoolVar(&fetchNoMedia, "no-media", false, "不返回媒体链接（默认包含）")
+	fetch.Flags().BoolVar(&fetchNoHydrate, "no-hydrate-articles", false, "跳过被引用文章的正文补全（默认补全）")
+
+	c.AddCommand(list, get, fetch)
 	return c
 }

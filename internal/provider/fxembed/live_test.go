@@ -27,12 +27,12 @@ func TestLiveTimeline(t *testing.T) {
 	}
 	t.Logf("获取 %d 条记录", len(page.Records))
 	for _, r := range page.Records {
-		if r.Post.NeedsPostHydrate {
-			p, err := c.FetchPost(context.Background(), r.Post.Post.ID)
+		if r.Post.ContentIncomplete {
+			p, err := c.FetchPost(context.Background(), r.Post.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if p.NeedsPostHydrate {
+			if p.ContentIncomplete {
 				t.Error("单帖仍缺少文章正文")
 			}
 			break

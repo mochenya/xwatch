@@ -20,6 +20,7 @@ type Store interface {
 	DeleteAccount(context.Context, string) error
 	UpdateAccountIdentity(context.Context, int64, string, string, string, time.Time) error
 	HasTimelineHistory(context.Context, int64) (bool, error)
+	SavePost(context.Context, domain.Post, time.Time) (bool, error)
 	SaveTimelineRecord(context.Context, SaveRecordParams) (SaveRecordResult, error)
 	QueryTimeline(context.Context, TimelineQueryFilter) ([]TimelineRow, int, error)
 	GetPostWithContext(context.Context, string) (domain.Post, error)

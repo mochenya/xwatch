@@ -11,7 +11,7 @@ import (
 type Provider interface {
 	Name() string
 	FetchTimeline(context.Context, FetchTimelineRequest) (TimelinePage, error)
-	FetchPost(context.Context, string) (FetchedPost, error)
+	FetchPost(context.Context, string) (domain.Post, error)
 }
 
 // FetchTimelineRequest 通过稳定 ID 或用户名选择账号，Cursor 为空时请求首页。
@@ -28,16 +28,10 @@ type AccountProfile struct {
 	DisplayName string
 }
 
-// FetchedPost 包含规范帖子和是否需要补全正文的标记。
-type FetchedPost struct {
-	Post             domain.Post
-	NeedsPostHydrate bool
-}
-
 // FetchedRecord 是一条规范化时间线动作。
 type FetchedRecord struct {
 	Type domain.EventType
-	Post FetchedPost
+	Post domain.Post
 }
 
 // TimelinePage 是一页事件、下一页游标及可选账号身份。

@@ -48,14 +48,14 @@ internal/
 
 - **监控名单（3 张表）**：`groups`（分组）、`accounts`（监控账号：仅存 `platform_id`、`username`、`display_name`、`active`、`last_synced_at` 等核心字段，不存头像/简介）、`group_accounts`（多对多关系）。
 - **采集内容（2 张表）**：
-  - `posts`：按 X 帖子 ID 唯一存一份规范帖子（含归一化纯文本 `content`、作者轻量快照、`quoted_post_id` / `reply_to_post_id` 关联、可选 `media_json` 及 `raw_json` 留底）。
+  - `posts`：按 X 帖子 ID 唯一存一份规范帖子（含归一化纯文本 `content`、作者轻量快照、`quoted_post_id` / `reply_to_post_id` 关联、可选 `media_json`、`content_complete` 完整性标记及 `raw_json` 留底），允许残缺预览记录单向升级为完整正文。
   - `timeline_events`：记录监控账号的时间线动作（`original` / `quote` / `repost` / `reply`）与 `discovered_at`，以 `(account_id, post_id, event_type)` 唯一去重。
 
 ## 同步核心不变量
 
 - **首次建基线**：库中无历史记录的新账号首次同步默认只拉 1 页（约 20 条）；可通过参数显式回填多页。
 - **增量翻页与防误停**：日常同步不传上游 `since`，从首页沿下一页游标翻页；内存中维护 `seenInThisRun` 屏蔽翻页重叠，仅对本次运行前已入库的旧记录命中 `>= 2` 条（跳过孤立置顶帖）、本页零新增、无下页游标或达到默认 5 页上限时停止。
-- **内容上下文完整**：引用帖（`quote`）与被转发帖均将嵌套的被引用原帖作为独立 `Post` 入库并通过 `quoted_post_id` 关联；含 X Article 且时间线缺正文时按需调用单帖接口补全为纯文本 `content`。
+- **内容上下文完整**：引用帖（`quote`）与被转发帖均将嵌套的被引用原帖作为独立 `Post` 入库并通过 `quoted_post_id` 关联；对主帖及最多两层被引用帖中缺正文的 X Article 递归按需调用单帖接口补全（同时保留外层导语与封面图），若曾降级存为残缺预览（`content_complete = 0`），后续同步或 `posts fetch` 可自动补全升级。
 - **单账号容错**：批量同步时单账号失败不中断其余账号，在结果中标注 `partial`。
 
 ## 相关架构文档（继续阅读）

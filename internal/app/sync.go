@@ -113,25 +113,14 @@ func (e *engine) syncAccount(ctx context.Context, a domain.Account, r SyncReques
 		}
 		newOnPage := 0
 		for _, rec := range page.Records {
-			key := string(rec.Type) + "\x00" + rec.Post.Post.ID
+			key := string(rec.Type) + "\x00" + rec.Post.ID
 			if seen[key] {
 				continue
 			}
 			seen[key] = true
-			p := rec.Post.Post
-			if hydrate && rec.Post.NeedsPostHydrate {
-				_, lookupErr := e.store.GetPostWithContext(ctx, p.ID)
-				if lookupErr != nil && !errors.Is(lookupErr, domain.ErrNotFound) {
-					return fail(fmt.Errorf("检查帖子是否已存在: %w", lookupErr))
-				}
-				if errors.Is(lookupErr, domain.ErrNotFound) {
-					full, err := e.provider.FetchPost(ctx, p.ID)
-					if err != nil {
-						e.opts.Logger.Warn("补全文章正文失败，保留已有内容", "post_id", p.ID, "error", err)
-					} else if full.Post.ID == p.ID {
-						p = full.Post
-					}
-				}
+			p, err := e.hydratePostTree(ctx, rec.Post, 0, hydrate)
+			if err != nil {
+				return fail(err)
 			}
 			saved, err := e.store.SaveTimelineRecord(ctx, store.SaveRecordParams{AccountID: a.ID, Post: p, Type: rec.Type, DiscoveredAt: e.opts.Now().UTC()})
 			if err != nil {
@@ -167,4 +156,41 @@ func (e *engine) syncAccount(ctx context.Context, a domain.Account, r SyncReques
 	}
 	result.Status = "completed"
 	return result
+}
+
+// hydratePostTree 递归补全当前帖子及最多两层引用帖的不完整正文。
+func (e *engine) hydratePostTree(ctx context.Context, p domain.Post, depth int, hydrate bool) (domain.Post, error) {
+	if hydrate && p.ContentIncomplete {
+		existing, lookupErr := e.store.GetPostWithContext(ctx, p.ID)
+		if lookupErr != nil && !errors.Is(lookupErr, domain.ErrNotFound) {
+			return domain.Post{}, fmt.Errorf("检查帖子是否已存在: %w", lookupErr)
+		}
+		if lookupErr == nil && !existing.ContentIncomplete {
+			// 本地已有完整正文时直接复用，避免重复请求上游，同时保证返回给调用方的内容完整。
+			if existing.QuotedPost == nil && p.QuotedPost != nil {
+				existing.QuotedPost = p.QuotedPost
+			}
+			p = existing
+		} else {
+			full, err := e.provider.FetchPost(ctx, p.ID)
+			if err != nil {
+				e.opts.Logger.Warn("补全文章正文失败，保留已有内容", "post_id", p.ID, "error", err)
+			} else if full.ID == p.ID {
+				if full.QuotedPost == nil && p.QuotedPost != nil {
+					full.QuotedPost = p.QuotedPost
+				}
+				p = full
+			}
+		}
+	}
+	if p.QuotedPost != nil && depth < 2 {
+		q, err := e.hydratePostTree(ctx, *p.QuotedPost, depth+1, hydrate)
+		if err != nil {
+			return domain.Post{}, err
+		}
+		p.QuotedPost = &q
+	} else if depth >= 2 {
+		p.QuotedPost = nil
+	}
+	return p, nil
 }

@@ -19,7 +19,7 @@ type fakeProvider struct {
 	pages     map[string]provider.TimelinePage
 	calls     []string
 	failure   map[string]bool
-	posts     map[string]provider.FetchedPost
+	posts     map[string]domain.Post
 	postCalls int
 }
 
@@ -38,7 +38,7 @@ func (f *fakeProvider) FetchTimeline(_ context.Context, r provider.FetchTimeline
 	}
 	return p, nil
 }
-func (f *fakeProvider) FetchPost(_ context.Context, id string) (provider.FetchedPost, error) {
+func (f *fakeProvider) FetchPost(_ context.Context, id string) (domain.Post, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.postCalls++
@@ -49,7 +49,7 @@ func (f *fakeProvider) FetchPost(_ context.Context, id string) (provider.Fetched
 	return p, nil
 }
 func record(id string) provider.FetchedRecord {
-	return provider.FetchedRecord{Type: domain.Original, Post: provider.FetchedPost{Post: domain.Post{ID: id, PublishedAt: time.Unix(1700000000, 0).UTC(), Content: "content " + id, RawJSON: "{}"}}}
+	return provider.FetchedRecord{Type: domain.Original, Post: domain.Post{ID: id, PublishedAt: time.Unix(1700000000, 0).UTC(), Content: "content " + id, RawJSON: "{}"}}
 }
 func TestSyncAndQuery(t *testing.T) {
 	ctx := context.Background()
@@ -60,7 +60,7 @@ func TestSyncAndQuery(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 	now := time.Unix(1800000000, 0).UTC()
 	profile := &provider.AccountProfile{PlatformID: "123", Username: "person", DisplayName: "Person"}
-	f := &fakeProvider{pages: map[string]provider.TimelinePage{}, failure: map[string]bool{}, posts: map[string]provider.FetchedPost{}}
+	f := &fakeProvider{pages: map[string]provider.TimelinePage{}, failure: map[string]bool{}, posts: map[string]domain.Post{}}
 	e := app.New(db, f, app.Options{Concurrency: 2, DefaultMaxPages: 5, HydrateArticles: true, Now: func() time.Time { return now }})
 	if _, err = e.UpsertGroup(ctx, app.UpsertGroupRequest{Name: "ai"}); err != nil {
 		t.Fatal(err)
@@ -68,23 +68,23 @@ func TestSyncAndQuery(t *testing.T) {
 	if _, err = e.UpsertAccount(ctx, app.UpsertAccountRequest{Username: "person", Groups: []string{"ai"}, Active: true}); err != nil {
 		t.Fatal(err)
 	}
-	f.pages["person:"] = provider.TimelinePage{Profile: profile, Records: []provider.FetchedRecord{record("old1"), record("old2")}, NextCursor: "next"}
+	f.pages["person:"] = provider.TimelinePage{Profile: profile, Records: []provider.FetchedRecord{record("101"), record("102")}, NextCursor: "next"}
 	r, err := e.Sync(ctx, app.SyncRequest{Account: "person"})
 	if err != nil || r.NewEvents != 2 || r.Results[0].Pages != 1 {
 		t.Fatalf("baseline %+v %v", r, err)
 	}
-	f.pages["person:"] = provider.TimelinePage{Profile: profile, Records: []provider.FetchedRecord{record("old1"), record("new1")}, NextCursor: "p2"}
-	f.pages["person:p2"] = provider.TimelinePage{Profile: profile, Records: []provider.FetchedRecord{record("new1"), record("new2")}, NextCursor: "p3"}
-	f.pages["person:p3"] = provider.TimelinePage{Profile: profile, Records: []provider.FetchedRecord{record("new2"), record("old2"), record("new3")}, NextCursor: "p4"}
+	f.pages["person:"] = provider.TimelinePage{Profile: profile, Records: []provider.FetchedRecord{record("101"), record("201")}, NextCursor: "p2"}
+	f.pages["person:p2"] = provider.TimelinePage{Profile: profile, Records: []provider.FetchedRecord{record("201"), record("202")}, NextCursor: "p3"}
+	f.pages["person:p3"] = provider.TimelinePage{Profile: profile, Records: []provider.FetchedRecord{record("202"), record("102"), record("203")}, NextCursor: "p4"}
 	r, err = e.Sync(ctx, app.SyncRequest{Group: "ai"})
 	if err != nil || r.NewEvents != 3 || r.Results[0].Pages != 3 {
 		t.Fatalf("incremental %+v %v", r, err)
 	}
-	q, err := e.QueryTimeline(ctx, app.QueryTimelineRequest{Account: "123", Group: "ai", Keyword: "new", Limit: 2})
+	q, err := e.QueryTimeline(ctx, app.QueryTimelineRequest{Account: "123", Group: "ai", Keyword: "20", Limit: 2})
 	if err != nil || q.Total != 3 || q.Count != 2 {
 		t.Fatalf("query %+v %v", q, err)
 	}
-	if _, err = e.GetPost(ctx, "new1"); err != nil {
+	if _, err = e.GetPost(ctx, "201"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = e.QueryTimeline(ctx, app.QueryTimelineRequest{Limit: 201}); !errors.Is(err, domain.ErrInvalidArgument) {
@@ -114,11 +114,11 @@ func TestHydrateOnlyNewPosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	rec := record("article")
-	rec.Post.NeedsPostHydrate = true
-	full := record("article").Post
-	full.Post.Content = "完整正文"
-	f := &fakeProvider{pages: map[string]provider.TimelinePage{"person:": {Profile: &provider.AccountProfile{PlatformID: "1", Username: "person"}, Records: []provider.FetchedRecord{rec}}}, posts: map[string]provider.FetchedPost{"article": full}}
+	rec := record("901")
+	rec.Post.ContentIncomplete = true
+	full := record("901").Post
+	full.Content = "完整正文"
+	f := &fakeProvider{pages: map[string]provider.TimelinePage{"person:": {Profile: &provider.AccountProfile{PlatformID: "1", Username: "person"}, Records: []provider.FetchedRecord{rec}}}, posts: map[string]domain.Post{"901": full}}
 	e := app.New(db, f, app.Options{HydrateArticles: true})
 	if _, err = e.UpsertAccount(ctx, app.UpsertAccountRequest{Username: "person", Active: true}); err != nil {
 		t.Fatal(err)
@@ -132,9 +132,129 @@ func TestHydrateOnlyNewPosts(t *testing.T) {
 	if f.postCalls != 1 {
 		t.Fatalf("hydrate calls = %d", f.postCalls)
 	}
-	p, err := e.GetPost(ctx, "article")
+	p, err := e.GetPost(ctx, "901")
 	if err != nil || p.Content != "完整正文" {
 		t.Fatalf("post %+v %v", p, err)
+	}
+}
+
+func TestHydrateQuotedAndSelfHealing(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	quotedPreview := record("800").Post
+	quotedPreview.Content = "文章标题\n\n预览摘要"
+	quotedPreview.ContentIncomplete = true
+	outer := record("801")
+	outer.Type = domain.Quote
+	outer.Post.QuotedPost = &quotedPreview
+
+	quotedFull := record("800").Post
+	quotedFull.Content = "导语\n\n文章标题\n\n完整长文"
+	quotedFull.ContentIncomplete = false
+
+	f := &fakeProvider{
+		pages: map[string]provider.TimelinePage{
+			"person:": {
+				Profile: &provider.AccountProfile{PlatformID: "1", Username: "person"},
+				Records: []provider.FetchedRecord{outer},
+			},
+		},
+		posts: map[string]domain.Post{},
+	}
+	e := app.New(db, f, app.Options{HydrateArticles: true})
+	if _, err = e.UpsertAccount(ctx, app.UpsertAccountRequest{Username: "person", Active: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 首次同步时上游补全失败，降级保存残缺版。
+	r, err := e.Sync(ctx, app.SyncRequest{})
+	if err != nil || r.Status != "completed" {
+		t.Fatalf("degraded sync %+v %v", r, err)
+	}
+	p, err := e.GetPost(ctx, "800")
+	if err != nil || p.Content != quotedPreview.Content {
+		t.Fatalf("degraded post %+v %v", p, err)
+	}
+
+	// 上游恢复后再次同步，应自动重试补全并升级覆盖本地记录。
+	f.posts["800"] = quotedFull
+	r, err = e.Sync(ctx, app.SyncRequest{})
+	if err != nil || r.Status != "completed" || r.NewPosts != 0 {
+		t.Fatalf("healing sync %+v %v", r, err)
+	}
+	p, err = e.GetPost(ctx, "800")
+	if err != nil || p.Content != quotedFull.Content {
+		t.Fatalf("healed post %+v %v", p, err)
+	}
+
+	// 完整记录落库后第三次同步不应再调用 FetchPost。
+	callsBefore := f.postCalls
+	if _, err = e.Sync(ctx, app.SyncRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if f.postCalls != callsBefore {
+		t.Fatalf("unexpected extra hydrate calls: before=%d after=%d", callsBefore, f.postCalls)
+	}
+}
+
+func TestFetchPostDirectAndNoSave(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	quotedPreview := record("700").Post
+	quotedPreview.Content = "被引用预览"
+	quotedPreview.ContentIncomplete = true
+	quotedFull := record("700").Post
+	quotedFull.Content = "被引用全文"
+	quotedFull.Media = []domain.MediaItem{{Type: "photo", URL: "https://example.test/cover.jpg"}}
+
+	mainPost := record("701").Post
+	mainPost.Content = "主帖内容"
+	mainPost.Media = []domain.MediaItem{{Type: "photo", URL: "https://example.test/main.jpg"}}
+	mainPost.QuotedPost = &quotedPreview
+
+	f := &fakeProvider{
+		pages: map[string]provider.TimelinePage{},
+		posts: map[string]domain.Post{"701": mainPost, "700": quotedFull},
+	}
+	e := app.New(db, f, app.Options{HydrateArticles: true})
+
+	noSave := false
+	noMedia := false
+	got, err := e.FetchPost(ctx, app.FetchPostRequest{
+		Target:       "https://x.com/user/status/701?s=20",
+		Save:         &noSave,
+		IncludeMedia: &noMedia,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != "701" || len(got.Media) != 0 || got.QuotedPost == nil || got.QuotedPost.Content != "被引用全文" || len(got.QuotedPost.Media) != 0 {
+		t.Fatalf("no-save fetch: %+v", got)
+	}
+	if _, err = e.GetPost(ctx, "701"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("expected not saved, got %v", err)
+	}
+
+	// 默认保存至 posts 表但不产生时间线事件。
+	got, err = e.FetchPost(ctx, app.FetchPostRequest{Target: "https://x.com/user/status/701"})
+	if err != nil || len(got.Media) != 1 || got.QuotedPost == nil || got.QuotedPost.Content != "被引用全文" {
+		t.Fatalf("saved fetch: %+v %v", got, err)
+	}
+	saved, err := e.GetPost(ctx, "https://x.com/user/status/701")
+	if err != nil || saved.QuotedPost == nil || saved.QuotedPost.Content != "被引用全文" {
+		t.Fatalf("get saved by url: %+v %v", saved, err)
+	}
+	q, err := e.QueryTimeline(ctx, app.QueryTimelineRequest{})
+	if err != nil || q.Total != 0 {
+		t.Fatalf("timeline polluted: %+v %v", q, err)
 	}
 }
 

@@ -56,14 +56,14 @@ func TestClient(t *testing.T) {
 			t.Errorf("type %d: %s", i, page.Records[i].Type)
 		}
 	}
-	if page.Records[2].Post.Post.ReplyToPostID != "103" {
+	if page.Records[2].Post.ReplyToPostID != "103" {
 		t.Fatal("reply target missing")
 	}
-	if !page.Records[1].Post.NeedsPostHydrate || page.Records[1].Post.Post.QuotedPost.ID != "103" || len(page.Records[0].Post.Post.Media) != 1 {
+	if !page.Records[1].Post.ContentIncomplete || page.Records[1].Post.QuotedPost.ID != "103" || len(page.Records[0].Post.Media) != 1 {
 		t.Fatal("normalization failed")
 	}
 	p, err := c.FetchPost(context.Background(), "102")
-	if err != nil || p.NeedsPostHydrate || !strings.Contains(p.Post.Content, "Paragraph two") {
+	if err != nil || p.ContentIncomplete || !strings.Contains(p.Content, "Paragraph two") {
 		t.Fatalf("article: %+v %v", p, err)
 	}
 	_, err = c.FetchPost(context.Background(), "429")
@@ -124,5 +124,39 @@ func TestTimelineNotFoundCanMeanEmpty(t *testing.T) {
 	_, err = c.FetchTimeline(context.Background(), provider.FetchTimelineRequest{Username: "missing"})
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("missing: %v", err)
+	}
+}
+
+func TestDecodeArticleFidelityAndQuotedIncomplete(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/2/status/200":
+			w.Write([]byte(`{"code":200,"status":{"type":"status","id":"200","text":"推荐阅读 https://x.com/i/article/999","created_timestamp":1700000010,"author":{"id":"1","screen_name":"writer"},"article":{"title":"文章标题","preview_text":"预览","cover_media":{"media_info":{"original_img_url":"https://example.test/cover.jpg"}},"content":{"blocks":[{"text":"第一段"},{"text":"   "},{"text":"第二段"}]}}}}`))
+		case "/2/profile/owner/statuses":
+			w.Write([]byte(`{"code":200,"results":[{"type":"status","id":"201","text":"引用一篇长文","created_timestamp":1700000011,"author":{"id":"1","screen_name":"owner"},"quote":{"type":"status","id":"200","text":"https://x.com/i/article/999","created_timestamp":1700000010,"author":{"id":"2","screen_name":"writer"},"article":{"title":"文章标题","preview_text":"预览摘要","content":{"blocks":[]}}}}],"cursor":{"bottom":""}}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	c := fxembed.New(server.URL, "test", time.Second, 0)
+	p, err := c.FetchPost(context.Background(), "200")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantContent := "推荐阅读\n\n文章标题\n\n第一段\n\n第二段"
+	if p.ContentIncomplete || p.Content != wantContent {
+		t.Fatalf("content = %q (incomplete=%v), want %q", p.Content, p.ContentIncomplete, wantContent)
+	}
+	if len(p.Media) != 1 || p.Media[0].Type != "photo" || p.Media[0].URL != "https://example.test/cover.jpg" {
+		t.Fatalf("cover media = %+v", p.Media)
+	}
+	page, err := c.FetchTimeline(context.Background(), provider.FetchTimelineRequest{Username: "owner"})
+	if err != nil || len(page.Records) != 1 || page.Records[0].Post.QuotedPost == nil {
+		t.Fatalf("timeline: %+v %v", page, err)
+	}
+	quoted := page.Records[0].Post.QuotedPost
+	if !quoted.ContentIncomplete || quoted.Content != "文章标题\n\n预览摘要" {
+		t.Fatalf("quoted = %+v", quoted)
 	}
 }

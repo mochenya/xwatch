@@ -26,7 +26,8 @@ CLI 是 `xwatch` 首版交付的下游适配器，基于 `github.com/spf13/cobra
 | `xwatch account export` | 无 | 导出当前分组与账号为标准 JSON |
 | `xwatch sync` | `--account <u\|id>` `--group <name>` `--max-pages <N>` `--no-hydrate-articles` | 单次同步：按个人、按分组或全部启用账号（`--account` 与 `--group` 互斥） |
 | `xwatch posts list` | `--group` `--account` `--type <original,quote,repost,reply>` `--time-field <published\|discovered>` `--from` `--to` `--keyword` `--no-media` `--limit <50>` `--offset <0>` | 无状态查询更新（默认 `--time-field published`），返回正文与完整引用上下文 |
-| `xwatch posts get <post-id>` | `--no-media` | 按帖子 ID 查单条帖子及其引用上下文 |
+| `xwatch posts get <post-id\|url>` | `--no-media` | 按帖子 ID 或 `/status/<id>` 链接查本地单条帖子及其引用上下文 |
+| `xwatch posts fetch <post-id\|url>` | `--no-save` `--no-media` `--no-hydrate-articles` | 按帖子 ID 或 `/status/<id>` 链接直接从上游拉取单帖与完整文章正文（默认写入 `posts` 表，不写入时间线事件） |
 | `xwatch config show` | 无 | 输出合并后的最终生效配置 |
 
 ## 时间参数解析规则（`--from` / `--to`）

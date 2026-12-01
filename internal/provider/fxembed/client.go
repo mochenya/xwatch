@@ -164,27 +164,27 @@ func (c *Client) fetchProfile(ctx context.Context, target string) (*provider.Acc
 }
 
 // FetchPost 获取单帖及完整正文。
-func (c *Client) FetchPost(ctx context.Context, id string) (provider.FetchedPost, error) {
+func (c *Client) FetchPost(ctx context.Context, id string) (domain.Post, error) {
 	if id == "" {
-		return provider.FetchedPost{}, fmt.Errorf("帖子 ID 不能为空: %w", domain.ErrInvalidArgument)
+		return domain.Post{}, fmt.Errorf("帖子 ID 不能为空: %w", domain.ErrInvalidArgument)
 	}
 	data, err := c.get(ctx, "/2/status/"+url.PathEscape(id), nil)
 	if err != nil {
-		return provider.FetchedPost{}, err
+		return domain.Post{}, err
 	}
 	var body struct {
 		Code   int             `json:"code"`
 		Status json.RawMessage `json:"status"`
 	}
 	if err = json.Unmarshal(data, &body); err != nil {
-		return provider.FetchedPost{}, fmt.Errorf("解析单帖响应: %w", err)
+		return domain.Post{}, fmt.Errorf("解析单帖响应: %w", err)
 	}
 	p, err := decodePost(body.Status, 0)
 	if err != nil {
-		return provider.FetchedPost{}, err
+		return domain.Post{}, err
 	}
 	if p == nil {
-		return provider.FetchedPost{}, fmt.Errorf("帖子 %q 不可用: %w", id, domain.ErrNotFound)
+		return domain.Post{}, fmt.Errorf("帖子 %q 不可用: %w", id, domain.ErrNotFound)
 	}
 	return *p, nil
 }

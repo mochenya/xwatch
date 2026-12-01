@@ -36,12 +36,36 @@ func savePost(ctx context.Context, tx *sql.Tx, p domain.Post, now time.Time, dep
 	if p.ReplyToPostID != "" {
 		reply = p.ReplyToPostID
 	}
-	r, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO posts(id,url,author_id,author_username,author_name,content,published_at,quoted_post_id,reply_to_post_id,media_json,raw_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, p.ID, p.URL, p.AuthorID, p.AuthorUsername, p.AuthorName, p.Content, p.PublishedAt.UTC().Unix(), quoted, reply, string(media), raw, now.UTC().Unix())
+	var exists int
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM posts WHERE id=?`, p.ID).Scan(&exists); err != nil {
+		return false, err
+	}
+	complete := 1
+	if p.ContentIncomplete {
+		complete = 0
+	}
+	// 仅允许残缺预览记录单向升级为完整记录，防止后续不完整响应覆盖已补全的正文。
+	if _, err = tx.ExecContext(ctx, `INSERT INTO posts(id,url,author_id,author_username,author_name,content,published_at,quoted_post_id,reply_to_post_id,media_json,raw_json,created_at,content_complete) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET url=CASE WHEN excluded.url!='' THEN excluded.url ELSE posts.url END, author_id=CASE WHEN excluded.author_id!='' THEN excluded.author_id ELSE posts.author_id END, author_username=CASE WHEN excluded.author_username!='' THEN excluded.author_username ELSE posts.author_username END, author_name=CASE WHEN excluded.author_name!='' THEN excluded.author_name ELSE posts.author_name END, content=excluded.content, quoted_post_id=COALESCE(excluded.quoted_post_id,posts.quoted_post_id), reply_to_post_id=COALESCE(excluded.reply_to_post_id,posts.reply_to_post_id), media_json=excluded.media_json, raw_json=excluded.raw_json, content_complete=1 WHERE posts.content_complete=0 AND excluded.content_complete=1`, p.ID, p.URL, p.AuthorID, p.AuthorUsername, p.AuthorName, p.Content, p.PublishedAt.UTC().Unix(), quoted, reply, string(media), raw, now.UTC().Unix(), complete); err != nil {
+		return false, err
+	}
+	return exists == 0, nil
+}
+
+// SavePost 在单事务内保存帖子及其最多两层引用，不写入时间线事件。
+func (s *DB) SavePost(ctx context.Context, p domain.Post, now time.Time) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
-	n, err := r.RowsAffected()
-	return n > 0, err
+	defer tx.Rollback()
+	created, err := savePost(ctx, tx, p, now, 0)
+	if err != nil {
+		return false, fmt.Errorf("保存帖子: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return false, err
+	}
+	return created, nil
 }
 
 // SaveTimelineRecord 在单事务内保存引用、帖子及其时间线事件。
@@ -72,23 +96,25 @@ func (s *DB) SaveTimelineRecord(ctx context.Context, p store.SaveRecordParams) (
 	return store.SaveRecordResult{PostCreated: created, EventCreated: n > 0}, nil
 }
 
-const postFields = `COALESCE(%s.id,''),COALESCE(%s.url,''),COALESCE(%s.author_id,''),COALESCE(%s.author_username,''),COALESCE(%s.author_name,''),COALESCE(%s.content,''),COALESCE(%s.published_at,0),COALESCE(%s.reply_to_post_id,''),COALESCE(%s.media_json,'null'),COALESCE(%s.raw_json,'')`
+const postFields = `COALESCE(%s.id,''),COALESCE(%s.url,''),COALESCE(%s.author_id,''),COALESCE(%s.author_username,''),COALESCE(%s.author_name,''),COALESCE(%s.content,''),COALESCE(%s.published_at,0),COALESCE(%s.reply_to_post_id,''),COALESCE(%s.media_json,'null'),COALESCE(%s.raw_json,''),COALESCE(%s.content_complete,1)`
 
 func fields(alias string) string {
-	return fmt.Sprintf(postFields, alias, alias, alias, alias, alias, alias, alias, alias, alias, alias)
+	return fmt.Sprintf(postFields, alias, alias, alias, alias, alias, alias, alias, alias, alias, alias, alias)
 }
 
 type postScan struct {
-	p     domain.Post
-	ts    int64
-	media string
+	p        domain.Post
+	ts       int64
+	media    string
+	complete int
 }
 
 func (p *postScan) dest() []any {
-	return []any{&p.p.ID, &p.p.URL, &p.p.AuthorID, &p.p.AuthorUsername, &p.p.AuthorName, &p.p.Content, &p.ts, &p.p.ReplyToPostID, &p.media, &p.p.RawJSON}
+	return []any{&p.p.ID, &p.p.URL, &p.p.AuthorID, &p.p.AuthorUsername, &p.p.AuthorName, &p.p.Content, &p.ts, &p.p.ReplyToPostID, &p.media, &p.p.RawJSON, &p.complete}
 }
 func (p *postScan) finish() error {
 	p.p.PublishedAt = time.Unix(p.ts, 0).UTC()
+	p.p.ContentIncomplete = p.complete == 0
 	return json.Unmarshal([]byte(p.media), &p.p.Media)
 }
 func finishPosts(p, q, r *postScan) (domain.Post, error) {

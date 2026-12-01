@@ -19,6 +19,7 @@ xwatch group add ai --desc 'AI 相关账号'
 xwatch account add example --group ai
 xwatch sync --group ai
 xwatch posts list --group ai --from 7d
+xwatch posts fetch https://x.com/example/status/1234567890
 xwatch account export > accounts.json
 xwatch account import accounts.json
 ```

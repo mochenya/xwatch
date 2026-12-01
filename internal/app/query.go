@@ -62,13 +62,44 @@ func (e *engine) QueryTimeline(ctx context.Context, r QueryTimelineRequest) (Que
 	out.Count = len(out.Items)
 	return out, nil
 }
-func (e *engine) GetPost(ctx context.Context, id string) (PostDTO, error) {
-	if id == "" {
-		return PostDTO{}, fmt.Errorf("帖子 ID 不能为空: %w", domain.ErrInvalidArgument)
+func (e *engine) GetPost(ctx context.Context, target string) (PostDTO, error) {
+	id, err := domain.ParsePostID(target)
+	if err != nil {
+		return PostDTO{}, err
 	}
 	p, err := e.store.GetPostWithContext(ctx, id)
 	if err != nil {
 		return PostDTO{}, err
 	}
 	return postDTO(p, true), nil
+}
+
+func (e *engine) FetchPost(ctx context.Context, r FetchPostRequest) (PostDTO, error) {
+	id, err := domain.ParsePostID(r.Target)
+	if err != nil {
+		return PostDTO{}, err
+	}
+	p, err := e.provider.FetchPost(ctx, id)
+	if err != nil {
+		return PostDTO{}, fmt.Errorf("获取帖子: %w", err)
+	}
+	hydrate := e.opts.HydrateArticles
+	if r.HydrateArticles != nil {
+		hydrate = *r.HydrateArticles
+	}
+	if hydrate && p.QuotedPost != nil {
+		q, err := e.hydratePostTree(ctx, *p.QuotedPost, 1, true)
+		if err != nil {
+			return PostDTO{}, err
+		}
+		p.QuotedPost = &q
+	}
+	save := r.Save == nil || *r.Save
+	if save {
+		if _, err = e.store.SavePost(ctx, p, e.opts.Now().UTC()); err != nil {
+			return PostDTO{}, fmt.Errorf("保存帖子: %w", err)
+		}
+	}
+	include := r.IncludeMedia == nil || *r.IncludeMedia
+	return postDTO(p, include), nil
 }

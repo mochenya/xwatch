@@ -24,6 +24,7 @@ type Engine interface {
 	Sync(context.Context, SyncRequest) (SyncResult, error)
 	QueryTimeline(context.Context, QueryTimelineRequest) (QueryTimelineResult, error)
 	GetPost(context.Context, string) (PostDTO, error)
+	FetchPost(context.Context, FetchPostRequest) (PostDTO, error)
 }
 
 // Options 配置同步默认值、时钟及诊断日志。

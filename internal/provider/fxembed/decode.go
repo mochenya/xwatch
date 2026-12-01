@@ -3,12 +3,15 @@ package fxembed
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/mochenya/xwatch/internal/domain"
 	"github.com/mochenya/xwatch/internal/provider"
 )
+
+var articleURLPattern = regexp.MustCompile(`https?://(?:(?:www|mobile)\.)?(?:x|twitter)\.com/i/article/\d+`)
 
 type profile struct {
 	ID         string `json:"id"`
@@ -36,7 +39,12 @@ type status struct {
 	Article *struct {
 		Title       string `json:"title"`
 		PreviewText string `json:"preview_text"`
-		Content     struct {
+		CoverMedia  *struct {
+			MediaInfo struct {
+				OriginalImgURL string `json:"original_img_url"`
+			} `json:"media_info"`
+		} `json:"cover_media"`
+		Content struct {
 			Blocks []struct {
 				Text string `json:"text"`
 			} `json:"blocks"`
@@ -72,7 +80,7 @@ func decodeRecord(raw json.RawMessage) (*provider.FetchedRecord, *provider.Accou
 	}
 	return &provider.FetchedRecord{Type: typ, Post: *p}, profile, nil
 }
-func decodePost(raw json.RawMessage, depth int) (*provider.FetchedPost, error) {
+func decodePost(raw json.RawMessage, depth int) (*domain.Post, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, nil
 	}
@@ -109,20 +117,31 @@ func decodePost(raw json.RawMessage, depth int) (*provider.FetchedPost, error) {
 			p.Media = append(p.Media, domain.MediaItem{Type: m.Type, URL: m.URL})
 		}
 	}
-	hydrate := false
 	if s.Article != nil {
-		pieces := []string{}
-		if s.Article.Title != "" {
-			pieces = append(pieces, s.Article.Title)
+		if s.Article.CoverMedia != nil {
+			appendUniqueMedia(&p.Media, domain.MediaItem{Type: "photo", URL: strings.TrimSpace(s.Article.CoverMedia.MediaInfo.OriginalImgURL)})
 		}
+		blocks := make([]string, 0, len(s.Article.Content.Blocks))
 		for _, b := range s.Article.Content.Blocks {
-			if b.Text != "" {
-				pieces = append(pieces, b.Text)
+			if text := strings.TrimSpace(b.Text); text != "" {
+				blocks = append(blocks, text)
 			}
 		}
-		hydrate = len(s.Article.Content.Blocks) == 0
-		if hydrate && s.Article.PreviewText != "" {
-			pieces = append(pieces, s.Article.PreviewText)
+		p.ContentIncomplete = len(blocks) == 0
+		pieces := []string{}
+		title := strings.TrimSpace(s.Article.Title)
+		// 保留作者发帖时附带的外层导语，但移除冗余的站内文章跳转链接。
+		intro := strings.TrimSpace(articleURLPattern.ReplaceAllString(s.Text, ""))
+		if intro != "" && intro != title {
+			pieces = append(pieces, intro)
+		}
+		if title != "" {
+			pieces = append(pieces, title)
+		}
+		if len(blocks) > 0 {
+			pieces = append(pieces, blocks...)
+		} else if preview := strings.TrimSpace(s.Article.PreviewText); preview != "" {
+			pieces = append(pieces, preview)
 		}
 		if len(pieces) > 0 {
 			p.Content = strings.Join(pieces, "\n\n")
@@ -134,8 +153,20 @@ func decodePost(raw json.RawMessage, depth int) (*provider.FetchedPost, error) {
 			return nil, err
 		}
 		if q != nil {
-			p.QuotedPost = &q.Post
+			p.QuotedPost = q
 		}
 	}
-	return &provider.FetchedPost{Post: p, NeedsPostHydrate: hydrate}, nil
+	return &p, nil
+}
+
+func appendUniqueMedia(items *[]domain.MediaItem, item domain.MediaItem) {
+	if item.URL == "" {
+		return
+	}
+	for _, existing := range *items {
+		if existing.URL == item.URL {
+			return
+		}
+	}
+	*items = append(*items, item)
 }

@@ -75,3 +75,61 @@ func TestStore(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSavePostUpgradeAndIsolation(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	s, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+
+	preview := domain.Post{
+		ID:                "500",
+		URL:               "https://x.com/writer/status/500",
+		AuthorUsername:    "writer",
+		Content:           "标题\n\n预览摘要",
+		PublishedAt:       now,
+		RawJSON:           `{"preview":true}`,
+		ContentIncomplete: true,
+	}
+	created, err := s.SavePost(ctx, preview, now)
+	if err != nil || !created {
+		t.Fatalf("save preview: created=%v err=%v", created, err)
+	}
+	got, err := s.GetPostWithContext(ctx, "500")
+	if err != nil || !got.ContentIncomplete || got.Content != preview.Content {
+		t.Fatalf("get preview: %+v %v", got, err)
+	}
+
+	full := preview
+	full.Content = "导语\n\n标题\n\n完整正文"
+	full.Media = []domain.MediaItem{{Type: "photo", URL: "https://example.test/cover.jpg"}}
+	full.RawJSON = `{"full":true}`
+	full.ContentIncomplete = false
+	created, err = s.SavePost(ctx, full, now)
+	if err != nil || created {
+		t.Fatalf("upgrade to full: created=%v err=%v", created, err)
+	}
+	got, err = s.GetPostWithContext(ctx, "500")
+	if err != nil || got.ContentIncomplete || got.Content != full.Content || len(got.Media) != 1 || got.RawJSON != full.RawJSON {
+		t.Fatalf("get full: %+v %v", got, err)
+	}
+
+	// 完整记录不应被后续残缺记录反向覆盖。
+	created, err = s.SavePost(ctx, preview, now)
+	if err != nil || created {
+		t.Fatalf("ignore downgrade: created=%v err=%v", created, err)
+	}
+	got, err = s.GetPostWithContext(ctx, "500")
+	if err != nil || got.ContentIncomplete || got.Content != full.Content {
+		t.Fatalf("downgraded unexpectedly: %+v %v", got, err)
+	}
+
+	// SavePost 不应写入任何时间线事件。
+	rows, total, err := s.QueryTimeline(ctx, store.TimelineQueryFilter{TimeField: domain.Published, Limit: 10})
+	if err != nil || total != 0 || len(rows) != 0 {
+		t.Fatalf("unexpected timeline rows: total=%d len=%d err=%v", total, len(rows), err)
+	}
+}
