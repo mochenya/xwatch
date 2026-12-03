@@ -19,23 +19,41 @@ import (
 // Factory 根据配置创建应用引擎及其清理函数。
 type Factory func(context.Context, config.Config) (app.Engine, func() error, error)
 
+// MCPRunner 启动不同传输模式的 MCP 服务，避免 cli 包直接耦合 MCP SDK 细节。
+type MCPRunner interface {
+	RunStdio(ctx context.Context, engine app.Engine, cfg config.Config, in io.Reader, out, stderr io.Writer) error
+	RunHTTP(ctx context.Context, engine app.Engine, cfg config.Config, stderr io.Writer) error
+}
+
 var errPartial = errors.New("部分账号同步失败")
 var errFailed = errors.New("所有账号同步失败")
 
 type runner struct {
 	configPath, db, level, format string
 	compact                       bool
+	mcpListen, mcpPath, mcpToken  string
+	mcpTrustedProxy               bool
+	mcpAllowedHosts               []string
+	mcpAllowedOrigins             []string
+	mcpAllowInsecureNoAuth        bool
 	cfg                           config.Config
 	engine                        app.Engine
 	close                         func() error
 	factory                       Factory
+	mcpRunner                     MCPRunner
 	out                           io.Writer
+	stderr                        io.Writer
 	in                            io.Reader
 }
 
 // Run 执行一次命令并将业务 JSON 与诊断信息写入独立输出流。
 func Run(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer, factory Factory) int {
-	r := &runner{factory: factory, out: out, in: in}
+	return RunWithMCP(ctx, args, in, out, stderr, factory, nil)
+}
+
+// RunWithMCP 执行命令并注入可选的 MCP 服务运行器。
+func RunWithMCP(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer, factory Factory, mcpRunner MCPRunner) int {
+	r := &runner{factory: factory, mcpRunner: mcpRunner, out: out, stderr: stderr, in: in}
 	root := r.root()
 	root.SetArgs(args)
 	root.SetIn(in)
@@ -63,7 +81,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer
 	}
 }
 func (r *runner) root() *cobra.Command {
-	root := &cobra.Command{Use: "xwatch", Short: "采集和查询监控账号的帖子", Long: "管理监控账号与分组，单次同步时间线并查询本地帖子。业务结果输出为 JSON。", SilenceUsage: true, SilenceErrors: true}
+	root := &cobra.Command{Use: "xwatch", Short: "采集和查询监控账号的帖子", Long: "管理监控账号与分组，单次同步时间线并查询本地帖子，或启动 MCP Server 供 AI Agent 调用。CLI 业务结果输出为 JSON。", SilenceUsage: true, SilenceErrors: true}
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return fmt.Errorf("参数错误：%v；请查看 --help: %w", err, domain.ErrInvalidArgument)
 	})
@@ -75,17 +93,41 @@ func (r *runner) root() *cobra.Command {
 	f.BoolVar(&r.compact, "compact", false, "输出紧凑单行 JSON（默认缩进）")
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		var o config.Overrides
-		if cmd.Flags().Changed("config") {
+		flags := cmd.Flags()
+		if flags.Changed("config") {
 			o.ConfigPath = &r.configPath
 		}
-		if cmd.Flags().Changed("db") {
+		if flags.Changed("db") {
 			o.DB = &r.db
 		}
-		if cmd.Flags().Changed("log-level") {
+		if flags.Changed("log-level") {
 			o.LogLevel = &r.level
 		}
-		if cmd.Flags().Changed("log-format") {
+		if flags.Changed("log-format") {
 			o.LogFormat = &r.format
+		}
+		if flags.Changed("listen") {
+			o.MCPListen = &r.mcpListen
+		}
+		if flags.Changed("path") {
+			o.MCPPath = &r.mcpPath
+		}
+		if flags.Changed("token") {
+			o.MCPToken = &r.mcpToken
+		}
+		if flags.Changed("trusted-proxy") {
+			o.MCPTrustedProxy = &r.mcpTrustedProxy
+		}
+		if flags.Changed("allowed-hosts") {
+			hosts := append([]string(nil), r.mcpAllowedHosts...)
+			o.MCPAllowedHosts = &hosts
+		}
+		if flags.Changed("allowed-origins") {
+			origins := append([]string(nil), r.mcpAllowedOrigins...)
+			o.MCPAllowedOrigins = &origins
+		}
+		if flags.Changed("allow-insecure-no-auth") {
+			o.MCPAllowInsecureNoAuth = &r.mcpAllowInsecureNoAuth
 		}
 		c, err := config.Load(o)
 		if err != nil {
@@ -95,13 +137,19 @@ func (r *runner) root() *cobra.Command {
 		if cmd.CommandPath() == "xwatch config show" {
 			return nil
 		}
+		if cmd.CommandPath() == "xwatch mcp http" {
+			// 在打开数据库前先检查 HTTP 安全前置条件，避免配置错误时提前初始化存储。
+			if err := c.MCP.ValidateForHTTP(); err != nil {
+				return err
+			}
+		}
 		if r.factory == nil {
 			return fmt.Errorf("应用引擎未配置")
 		}
 		r.engine, r.close, err = r.factory(cmd.Context(), c)
 		return err
 	}
-	root.AddCommand(r.groupCmd(), r.accountCmd(), r.syncCmd(), r.postsCmd(), r.configCmd())
+	root.AddCommand(r.groupCmd(), r.accountCmd(), r.syncCmd(), r.postsCmd(), r.configCmd(), r.mcpCmd())
 	return root
 }
 func (r *runner) write(v any) error {

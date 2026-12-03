@@ -27,11 +27,11 @@ func (r *runner) postsCmd() *cobra.Command {
 			return fmt.Errorf("--limit 必须为 1 至 200: %w", domain.ErrInvalidArgument)
 		}
 		now := time.Now().UTC()
-		start, err := parseTime(from, false, now)
+		start, err := app.ParseTimeExpr(from, false, now)
 		if err != nil {
 			return fmt.Errorf("--from: %w", err)
 		}
-		end, err := parseTime(to, true, now)
+		end, err := app.ParseTimeExpr(to, true, now)
 		if err != nil {
 			return fmt.Errorf("--to: %w", err)
 		}

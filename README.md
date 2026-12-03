@@ -49,9 +49,34 @@ hydrate_articles = true
 [log]
 level = "info"
 format = "text"
+
+[mcp]
+listen = "127.0.0.1:8080"
+path = "/mcp"
+token = ""
+trusted_proxy = false
+allowed_hosts = []
+allowed_origins = []
 ```
 
-全局参数包括 `--config`、`--db`、`--log-level`、`--log-format` 和 `--compact`。对应环境变量分别为 `XWATCH_CONFIG`、`XWATCH_DB`、`XWATCH_LOG_LEVEL`、`XWATCH_LOG_FORMAT`；其他配置可用 `XWATCH_FXEMBED_BASE_URL`、`XWATCH_FXEMBED_USER_AGENT`、`XWATCH_FXEMBED_TIMEOUT`、`XWATCH_FXEMBED_REQUEST_INTERVAL`、`XWATCH_SYNC_CONCURRENCY`、`XWATCH_SYNC_DEFAULT_MAX_PAGES`、`XWATCH_SYNC_HYDRATE_ARTICLES` 覆盖。
+全局参数包括 `--config`、`--db`、`--log-level`、`--log-format` 和 `--compact`。对应环境变量分别为 `XWATCH_CONFIG`、`XWATCH_DB`、`XWATCH_LOG_LEVEL`、`XWATCH_LOG_FORMAT`；其他配置可用 `XWATCH_FXEMBED_BASE_URL`、`XWATCH_FXEMBED_USER_AGENT`、`XWATCH_FXEMBED_TIMEOUT`、`XWATCH_FXEMBED_REQUEST_INTERVAL`、`XWATCH_SYNC_CONCURRENCY`、`XWATCH_SYNC_DEFAULT_MAX_PAGES`、`XWATCH_SYNC_HYDRATE_ARTICLES` 及 `XWATCH_MCP_LISTEN`、`XWATCH_MCP_PATH`、`XWATCH_MCP_TOKEN`、`XWATCH_MCP_TRUSTED_PROXY`、`XWATCH_MCP_ALLOWED_HOSTS`、`XWATCH_MCP_ALLOWED_ORIGINS`、`XWATCH_MCP_ALLOW_INSECURE_NO_AUTH` 覆盖。
+
+## MCP Server
+
+`xwatch` 内置 Model Context Protocol 服务，支持本地 `stdio` 与远程无状态 `Streamable HTTP`（兼容 MCP `2026-07-28` 及 `2025-11-25` 等旧版客户端），详见 [MCP 契约](docs/agents/mcp.md)：
+
+```bash
+# 本地 Agent 通过 stdio 直连
+xwatch mcp stdio
+
+# 远程 Streamable HTTP（本机监听 + 固定 Bearer Token，供 Caddy/Nginx 反代到公网）
+XWATCH_MCP_TOKEN="your-secret-token" xwatch mcp http \
+  --listen 127.0.0.1:8080 \
+  --trusted-proxy \
+  --allowed-hosts mcp.example.com
+```
+
+远程客户端连接 `https://mcp.example.com/mcp` 时附带请求头 `Authorization: Bearer your-secret-token`；健康检查路由为 `GET /healthz`。使用 Nginx 反代时建议对 `/mcp` 配置 `proxy_buffering off;` 以保留同步时的 SSE 进度推送。
 
 导入文件格式与 `account export` 一致：
 

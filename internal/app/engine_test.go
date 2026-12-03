@@ -283,3 +283,59 @@ func TestExplicitBackfillAndRename(t *testing.T) {
 		t.Fatalf("identity %+v %v", a, err)
 	}
 }
+
+func TestParseTimeExpr(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	got, err := app.ParseTimeExpr("", false, now)
+	if err != nil || got != nil {
+		t.Fatalf("empty: %v %v", got, err)
+	}
+	got, err = app.ParseTimeExpr("2026-12-01", true, now)
+	if err != nil || !got.Equal(time.Date(2026, 12, 1, 23, 59, 59, 0, time.UTC)) {
+		t.Fatalf("date end: %v %v", got, err)
+	}
+	got, err = app.ParseTimeExpr("7d", false, now)
+	if err != nil || !got.Equal(now.Add(-7*24*time.Hour)) {
+		t.Fatalf("relative days: %v %v", got, err)
+	}
+	got, err = app.ParseTimeExpr("2026-12-01T08:00:00+08:00", false, now)
+	if err != nil || !got.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("rfc3339: %v %v", got, err)
+	}
+	if _, err = app.ParseTimeExpr("invalid", false, now); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Fatalf("expected invalid argument, got %v", err)
+	}
+}
+
+func TestSyncProgressCallback(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	f := &fakeProvider{
+		pages: map[string]provider.TimelinePage{
+			"ok1:": {Profile: &provider.AccountProfile{PlatformID: "1", Username: "ok1"}, Records: []provider.FetchedRecord{record("p1")}},
+		},
+		failure: map[string]bool{"bad1": true},
+	}
+	e := app.New(db, f, app.Options{Concurrency: 2})
+	if _, err = e.UpsertAccount(ctx, app.UpsertAccountRequest{Username: "ok1", Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.UpsertAccount(ctx, app.UpsertAccountRequest{Username: "bad1", Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	var events []app.SyncProgress
+	pCtx := app.WithSyncProgress(ctx, func(p app.SyncProgress) {
+		events = append(events, p)
+	})
+	res, err := e.Sync(pCtx, app.SyncRequest{})
+	if err != nil || res.Status != "partial" {
+		t.Fatalf("sync result: %+v %v", res, err)
+	}
+	if len(events) != 2 || events[0].Completed != 1 || events[1].Completed != 2 || events[1].Total != 2 {
+		t.Fatalf("unexpected progress events: %+v", events)
+	}
+}

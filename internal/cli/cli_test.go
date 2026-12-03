@@ -14,8 +14,10 @@ import (
 	"github.com/mochenya/xwatch/internal/cli"
 	"github.com/mochenya/xwatch/internal/config"
 	"github.com/mochenya/xwatch/internal/domain"
+	"github.com/mochenya/xwatch/internal/mcp"
 	"github.com/mochenya/xwatch/internal/provider"
 	"github.com/mochenya/xwatch/internal/store/sqlite"
+	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type source struct{}
@@ -119,4 +121,103 @@ func TestInvalidConfig(t *testing.T) {
 		t.Fatalf("config %d %s %s", code, out.String(), stderr.String())
 	}
 	_, _ = io.Copy(io.Discard, &out)
+}
+
+type testMCPRunner struct{}
+
+func (testMCPRunner) RunStdio(ctx context.Context, engine app.Engine, _ config.Config, in io.Reader, out, _ io.Writer) error {
+	srv, err := mcp.NewServer(mcp.Options{Engine: engine})
+	if err != nil {
+		return err
+	}
+	return mcp.RunStdio(ctx, srv, in, out)
+}
+
+func (testMCPRunner) RunHTTP(ctx context.Context, engine app.Engine, cfg config.Config, _ io.Writer) error {
+	srv, err := mcp.NewServer(mcp.Options{Engine: engine})
+	if err != nil {
+		return err
+	}
+	return mcp.ServeHTTP(ctx, srv, cfg.MCP, nil)
+}
+
+func TestMCPCLICommands(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XWATCH_MCP_TOKEN", "top-secret-token")
+
+	// config show 应自动脱敏 MCP Token。
+	var out, stderr bytes.Buffer
+	code := cli.Run(context.Background(), []string{"config", "show"}, strings.NewReader(""), &out, &stderr, nil)
+	if code != 0 || strings.Contains(out.String(), "top-secret-token") || !strings.Contains(out.String(), "[REDACTED]") {
+		t.Fatalf("expected redacted token in config show: code=%d out=%s stderr=%s", code, out.String(), stderr.String())
+	}
+
+	// mcp http --help 不应打开数据库。
+	out.Reset()
+	stderr.Reset()
+	code = cli.RunWithMCP(context.Background(), []string{"mcp", "http", "--help"}, strings.NewReader(""), &out, &stderr, func(context.Context, config.Config) (app.Engine, func() error, error) {
+		t.Fatal("mcp http --help opened database")
+		return nil, nil, nil
+	}, testMCPRunner{})
+	if code != 0 || !strings.Contains(out.String(), "--trusted-proxy") {
+		t.Fatalf("mcp http help: code=%d out=%s", code, out.String())
+	}
+
+	// 非本机监听且未设 Token 应在打开数据库前返回退出码 2。
+	t.Setenv("XWATCH_MCP_TOKEN", "")
+	out.Reset()
+	stderr.Reset()
+	code = cli.RunWithMCP(context.Background(), []string{"mcp", "http", "--listen", "0.0.0.0:8080"}, strings.NewReader(""), &out, &stderr, func(context.Context, config.Config) (app.Engine, func() error, error) {
+		t.Fatal("invalid mcp http config should fail before opening database")
+		return nil, nil, nil
+	}, testMCPRunner{})
+	if code != 2 || stderr.Len() == 0 {
+		t.Fatalf("expected exit 2 for insecure public listen, got %d stderr=%q", code, stderr.String())
+	}
+
+	// mcp stdio 管道端到端冒烟：客户端握手并列出全部 13 个工具。
+	db, err := sqlite.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	engine := app.New(db, source{}, app.Options{})
+	factory := func(context.Context, config.Config) (app.Engine, func() error, error) {
+		return engine, func() error { return nil }, nil
+	}
+
+	c2sR, c2sW := io.Pipe()
+	s2cR, s2cW := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var stdioErr bytes.Buffer
+	done := make(chan int, 1)
+	go func() {
+		done <- cli.RunWithMCP(ctx, []string{"mcp", "stdio"}, c2sR, s2cW, &stdioErr, factory, testMCPRunner{})
+		_ = s2cW.Close()
+	}()
+
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "cli-stdio-test", Version: "1.0"}, nil)
+	session, err := client.Connect(ctx, &sdkmcp.IOTransport{Reader: s2cR, Writer: c2sW}, nil)
+	if err != nil {
+		t.Fatalf("stdio client connect failed: %v (stderr=%s)", err, stdioErr.String())
+	}
+	tools, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("stdio ListTools failed: %v", err)
+	}
+	if len(tools.Tools) != 13 {
+		t.Fatalf("expected 13 stdio tools, got %d", len(tools.Tools))
+	}
+	_ = session.Close()
+	cancel()
+	select {
+	case exitCode := <-done:
+		if exitCode != 0 {
+			t.Fatalf("stdio exited with %d, stderr=%s", exitCode, stdioErr.String())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("stdio server did not exit")
+	}
 }

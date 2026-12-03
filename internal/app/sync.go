@@ -11,6 +11,31 @@ import (
 	"github.com/mochenya/xwatch/internal/store"
 )
 
+// SyncProgress 描述同步过程中单个账号完成后的实时进度。
+type SyncProgress struct {
+	Scope     string
+	Completed int
+	Total     int
+	Account   string
+	Status    string
+	NewPosts  int
+	NewEvents int
+	Error     string
+}
+
+// SyncProgressFunc 在同步期间按账号完成顺序接收进度通知。
+type SyncProgressFunc func(SyncProgress)
+
+type syncProgressKey struct{}
+
+// WithSyncProgress 在上下文中附加可选的同步进度回调，供流式入口上报进度。
+func WithSyncProgress(ctx context.Context, fn SyncProgressFunc) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, syncProgressKey{}, fn)
+}
+
 func (e *engine) Sync(ctx context.Context, r SyncRequest) (SyncResult, error) {
 	if r.Account != "" && r.Group != "" {
 		return SyncResult{}, fmt.Errorf("账号与分组不能同时指定: %w", domain.ErrInvalidArgument)
@@ -41,18 +66,40 @@ func (e *engine) Sync(ctx context.Context, r SyncRequest) (SyncResult, error) {
 		return SyncResult{}, err
 	}
 	out := SyncResult{Scope: scope, Status: "completed", StartedAt: e.opts.Now().UTC(), AccountsTotal: len(accounts), Results: make([]AccountSyncResult, len(accounts))}
+	progressFn, _ := ctx.Value(syncProgressKey{}).(SyncProgressFunc)
+	var progressMu sync.Mutex
+	completed := 0
 	sem := make(chan struct{}, e.opts.Concurrency)
 	var wg sync.WaitGroup
 	for i, a := range accounts {
 		wg.Add(1)
 		go func(i int, a domain.Account) {
 			defer wg.Done()
+			var res AccountSyncResult
 			select {
 			case sem <- struct{}{}:
 				defer func() { <-sem }()
-				out.Results[i] = e.syncAccount(ctx, a, r)
+				res = e.syncAccount(ctx, a, r)
 			case <-ctx.Done():
-				out.Results[i] = AccountSyncResult{Account: a.Username, Status: "failed", Error: ctx.Err().Error()}
+				res = AccountSyncResult{Account: a.Username, Status: "failed", Error: ctx.Err().Error()}
+			}
+			out.Results[i] = res
+			if progressFn != nil {
+				// 串行化递增与回调，保证进度序号单调递增且调用方无需额外加锁。
+				progressMu.Lock()
+				completed++
+				p := SyncProgress{
+					Scope:     scope,
+					Completed: completed,
+					Total:     len(accounts),
+					Account:   res.Account,
+					Status:    res.Status,
+					NewPosts:  res.NewPosts,
+					NewEvents: res.NewEvents,
+					Error:     res.Error,
+				}
+				progressFn(p)
+				progressMu.Unlock()
 			}
 		}(i, a)
 	}

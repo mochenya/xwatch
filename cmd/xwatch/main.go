@@ -3,35 +3,63 @@ package main
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/mochenya/xwatch/internal/app"
 	"github.com/mochenya/xwatch/internal/cli"
 	"github.com/mochenya/xwatch/internal/config"
+	"github.com/mochenya/xwatch/internal/mcp"
 	"github.com/mochenya/xwatch/internal/provider/fxembed"
 	"github.com/mochenya/xwatch/internal/store/sqlite"
 )
 
+func newLogger(c config.Config, w io.Writer) *slog.Logger {
+	level := slog.LevelInfo
+	switch c.Log.Level {
+	case "debug":
+		level = slog.LevelDebug
+	case "warn":
+		level = slog.LevelWarn
+	case "error":
+		level = slog.LevelError
+	}
+	opts := &slog.HandlerOptions{Level: level}
+	if c.Log.Format == "json" {
+		return slog.New(slog.NewJSONHandler(w, opts))
+	}
+	return slog.New(slog.NewTextHandler(w, opts))
+}
+
+type mcpAdapter struct{}
+
+func (mcpAdapter) RunStdio(ctx context.Context, engine app.Engine, cfg config.Config, in io.Reader, out, stderr io.Writer) error {
+	logger := newLogger(cfg, stderr)
+	srv, err := mcp.NewServer(mcp.Options{Engine: engine, Logger: logger})
+	if err != nil {
+		return err
+	}
+	return mcp.RunStdio(ctx, srv, in, out)
+}
+
+func (mcpAdapter) RunHTTP(ctx context.Context, engine app.Engine, cfg config.Config, stderr io.Writer) error {
+	logger := newLogger(cfg, stderr)
+	srv, err := mcp.NewServer(mcp.Options{Engine: engine, Logger: logger})
+	if err != nil {
+		return err
+	}
+	return mcp.ServeHTTP(ctx, srv, cfg.MCP, logger)
+}
+
 func main() {
-	os.Exit(cli.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr, func(ctx context.Context, c config.Config) (app.Engine, func() error, error) {
-		level := slog.LevelInfo
-		switch c.Log.Level {
-		case "debug":
-			level = slog.LevelDebug
-		case "warn":
-			level = slog.LevelWarn
-		case "error":
-			level = slog.LevelError
-		}
-		opts := &slog.HandlerOptions{Level: level}
-		var handler slog.Handler
-		if c.Log.Format == "json" {
-			handler = slog.NewJSONHandler(os.Stderr, opts)
-		} else {
-			handler = slog.NewTextHandler(os.Stderr, opts)
-		}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	code := cli.RunWithMCP(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, func(ctx context.Context, c config.Config) (app.Engine, func() error, error) {
 		db, err := sqlite.Open(ctx, c.DB)
 		if err != nil {
 			return nil, nil, err
@@ -39,7 +67,13 @@ func main() {
 		timeout, _ := time.ParseDuration(c.FxEmbed.Timeout)
 		interval, _ := time.ParseDuration(c.FxEmbed.RequestInterval)
 		source := fxembed.New(c.FxEmbed.BaseURL, c.FxEmbed.UserAgent, timeout, interval)
-		engine := app.New(db, source, app.Options{Concurrency: c.Sync.Concurrency, DefaultMaxPages: c.Sync.DefaultMaxPages, HydrateArticles: c.Sync.HydrateArticles, Logger: slog.New(handler)})
+		engine := app.New(db, source, app.Options{
+			Concurrency:     c.Sync.Concurrency,
+			DefaultMaxPages: c.Sync.DefaultMaxPages,
+			HydrateArticles: c.Sync.HydrateArticles,
+			Logger:          newLogger(c, os.Stderr),
+		})
 		return engine, db.Close, nil
-	}))
+	}, mcpAdapter{})
+	os.Exit(code)
 }

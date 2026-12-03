@@ -7,8 +7,8 @@
 系统按端口与适配器模式解耦，核心逻辑全部收敛在 `internal/app`：
 
 ```text
-  [ CLI (v1) ]     [ MCP (后续) ]     [ RESTful API (后续) ]
-        \                |                    /
+  [ CLI ]      [ MCP (stdio / HTTP) ]      [ RESTful API (后续) ]
+      \                  |                          /
   ============== internal/app.Engine ==============
                          |
            +-------------+-------------+
@@ -18,7 +18,7 @@
    internal/store/sqlite     internal/provider/fxembed
 ```
 
-- **下游入口接口（`app.Engine`）**：面向 CLI、后续 MCP 与 RESTful API 共享的统一核心接口和 DTO，屏蔽内部实现细节。
+- **下游入口接口（`app.Engine`）**：面向 CLI、MCP 与后续 RESTful API 共享的统一核心接口和 DTO，屏蔽内部实现细节。
 - **上游数据源接口（`provider.Provider`）**：隔离外部数据源（首版 FxEmbed），向上仅提供数据源无关的规范化帖子与时间线记录。
 - **持久化接口（`store.Store`）**：隔离存储实现（首版纯 Go SQLite `modernc.org/sqlite` + 原生 SQL），便于未来替换数据库后端。
 
@@ -33,16 +33,17 @@ internal/
 ├── config/            # TOML + ENV(XWATCH_*) + CLI Flag 四层配置合并与校验
 ├── store/             # Store 接口定义与 sqlite/ 实现（内置版本化 SQL 迁移）
 ├── provider/          # Provider 接口定义与 fxembed/ 实现（HTTP 抓取与内容归一化）
-├── app/               # 核心 Engine 实现、同步算法、无状态查询与共享 DTO
-└── cli/               # Cobra CLI 适配器（解析参数 -> 调 Engine -> stdout 输出 JSON）
+├── app/               # 核心 Engine 实现、同步算法、通用时间解析、无状态查询与共享 DTO
+├── cli/               # Cobra CLI 适配器（解析参数 -> 调 Engine 或注入的 MCP Runner -> stdout 输出 JSON）
+└── mcp/               # MCP 协议适配器（13 个 Tools、stdio 与无状态 Streamable HTTP、鉴权与反代防护）
 ```
 
 ## 单向依赖规则
 
 - `domain` 不依赖任何内部包；`config` 不依赖业务包。
 - `store` 与 `provider` 仅依赖 `domain`；各自子包实现（`sqlite`、`fxembed`）仅依赖其父接口包与 `domain`。
-- `app` 仅依赖 `domain`、`store`、`provider` 接口，禁止 import `store/sqlite`、`provider/fxembed`、`cli`。
-- `cli` 仅依赖 `app`、`domain`、`config`。
+- `app` 仅依赖 `domain`、`store`、`provider` 接口，禁止 import `store/sqlite`、`provider/fxembed`、`cli`、`mcp`。
+- `cli` 与 `mcp` 为平级下游适配器，各自仅依赖 `app`、`domain`、`config`，由 `cmd/xwatch` 统一装配。
 
 ## 数据存储职责（SQLite 5 张核心表）
 
@@ -61,6 +62,7 @@ internal/
 ## 相关架构文档（继续阅读）
 
 - CLI 命令树、参数与退出码：[cli.md](cli.md)
-- 后续扩展规划（MCP / RESTful API / 多后端）：[roadmap.md](roadmap.md)
+- MCP Server 传输、鉴权与工具契约：[mcp.md](mcp.md)
+- 后续扩展规划（MCP 进阶 / RESTful API / 多后端）：[roadmap.md](roadmap.md)
 - 项目专属实现规范（输出流、上游隔离、SQLite 约定）：[project-rules.md](project-rules.md)
 - 统一领域术语：[GLOSSARY.md](../../GLOSSARY.md)
