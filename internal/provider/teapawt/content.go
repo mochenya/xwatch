@@ -306,6 +306,11 @@ func (c *Client) FetchPost(ctx context.Context, id string) (domain.Post, error) 
 	if p.Content == "" && len(p.Media) == 0 && p.QuotedPost == nil {
 		return domain.Post{}, invalid("单帖没有可用内容")
 	}
+	// 嵌入信息只用于补充身份，缺失或不匹配时仍保留已验证的单帖正文。
+	p.AuthorID, _ = c.postAuthorID(ctx, p)
+	if ctx.Err() != nil {
+		return domain.Post{}, ctx.Err()
+	}
 	return p, nil
 }
 

@@ -162,21 +162,25 @@ func (c *Client) resolveID(ctx context.Context, name string, items []item) (stri
 		if err != nil || !strings.EqualFold(post.AuthorUsername, name) {
 			continue
 		}
-		data, err := c.http.Get(ctx, "/api/v1/statuses/"+post.ID, nil)
-		if err != nil {
-			return "", fmt.Errorf("获取本人帖子的公开嵌入信息: %w", err)
-		}
-		var status struct {
-			ID      string `json:"id"`
-			Account struct {
-				ID       string `json:"id"`
-				Username string `json:"username"`
-			} `json:"account"`
-		}
-		if json.Unmarshal(data, &status) != nil || status.ID != post.ID || !strings.EqualFold(status.Account.Username, name) || !numeric.MatchString(status.Account.ID) {
-			return "", invalid("嵌入信息与本人帖子不匹配")
-		}
-		return status.Account.ID, nil
+		return c.postAuthorID(ctx, post)
 	}
 	return "", invalid("没有横幅或可验证的本人帖子，无法首次绑定 @" + name)
+}
+
+func (c *Client) postAuthorID(ctx context.Context, post domain.Post) (string, error) {
+	data, err := c.http.Get(ctx, "/api/v1/statuses/"+post.ID, nil)
+	if err != nil {
+		return "", fmt.Errorf("获取本人帖子的公开嵌入信息: %w", err)
+	}
+	var status struct {
+		ID      string `json:"id"`
+		Account struct {
+			ID       string `json:"id"`
+			Username string `json:"username"`
+		} `json:"account"`
+	}
+	if json.Unmarshal(data, &status) != nil || status.ID != post.ID || !strings.EqualFold(status.Account.Username, post.AuthorUsername) || !numeric.MatchString(status.Account.ID) {
+		return "", invalid("嵌入信息与本人帖子不匹配")
+	}
+	return status.Account.ID, nil
 }

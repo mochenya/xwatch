@@ -117,6 +117,10 @@ func TestIdentityAndErrors(t *testing.T) {
 
 func TestFetchPost(t *testing.T) {
 	c := server(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/statuses/2132941505845239908" {
+			fmt.Fprint(w, `{"id":"2132941505845239908","account":{"id":"42","username":"alice"}}`)
+			return
+		}
 		if r.URL.Path == "/alice/article/11" {
 			fmt.Fprint(w, `<div class="note"><article><h1>Title</h1><p>Full body</p></article></div>`)
 			return
@@ -126,7 +130,7 @@ func TestFetchPost(t *testing.T) {
  <div class="tweet-content">Intro</div><a href="/alice/article/11"></a></div><div class="tweet-content">other</div>`)
 	})
 	p, err := c.FetchPost(t.Context(), "2132941505845239908")
-	if err != nil || !p.FullArticle || p.Content != "Intro\n\nTitle\nFull body" || p.ReplyToPostID != "20" || p.AuthorUsername != "alice" {
+	if err != nil || p.AuthorID != "42" || !p.FullArticle || p.Content != "Intro\n\nTitle\nFull body" || p.ReplyToPostID != "20" || p.AuthorUsername != "alice" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if _, err = c.FetchPost(t.Context(), "21"); !errors.Is(err, domain.ErrUpstreamUnavailable) {
@@ -170,7 +174,7 @@ func TestPostLinks(t *testing.T) {
  <div class="quote"><a class="quote-link" href="/bob/status/2132941505845239907"></a><div class="quote-text"><a href="https://example.org/quoted">example...</a></div></div></div>`)
 	})
 	p, err := c.FetchPost(t.Context(), "2132941505845239908")
-	if err != nil || p.Content != "@bob https://example.org/full?a=1&b=2 bad…" || p.QuotedPost == nil || p.QuotedPost.Content != "https://example.org/quoted" {
+	if err != nil || p.AuthorID != "" || p.Content != "@bob https://example.org/full?a=1&b=2 bad…" || p.QuotedPost == nil || p.QuotedPost.Content != "https://example.org/quoted" {
 		t.Fatalf("%+v %v", p, err)
 	}
 }
