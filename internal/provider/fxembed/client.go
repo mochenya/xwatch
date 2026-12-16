@@ -6,84 +6,26 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
+
 	"net/url"
-	"strings"
-	"sync"
+
 	"time"
 
 	"github.com/mochenya/xwatch/internal/domain"
 	"github.com/mochenya/xwatch/internal/provider"
+	"github.com/mochenya/xwatch/internal/provider/internal/httpclient"
 )
 
-// Client 是共享限速器的并发安全数据源客户端。
-type Client struct {
-	baseURL   string
-	userAgent string
-	http      *http.Client
-	interval  time.Duration
-	mu        sync.Mutex
-	next      time.Time
-}
+// Client 将上游响应转换为时间线与帖子。
+type Client struct{ http *httpclient.Client }
 
-// New 构建客户端；timeout 必须为正，interval 允许为零。
+// New 构建共享请求间隔的客户端。
 func New(baseURL, userAgent string, timeout, interval time.Duration) *Client {
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), userAgent: userAgent, http: &http.Client{Timeout: timeout}, interval: interval}
+	return &Client{http: httpclient.New(baseURL, userAgent, timeout, interval)}
 }
 
 // Name 返回数据源名称。
 func (c *Client) Name() string { return "fxembed" }
-func (c *Client) get(ctx context.Context, path string, query url.Values) ([]byte, error) {
-	c.mu.Lock()
-	wait := time.Until(c.next)
-	if wait > 0 {
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			if !timer.Stop() {
-				<-timer.C
-			}
-			c.mu.Unlock()
-			return nil, ctx.Err()
-		case <-timer.C:
-		}
-	}
-	c.next = time.Now().Add(c.interval)
-	c.mu.Unlock()
-	target := c.baseURL + path
-	if len(query) > 0 {
-		target += "?" + query.Encode()
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return nil, fmt.Errorf("创建上游请求: %w", err)
-	}
-	req.Header.Set("User-Agent", c.userAgent)
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("请求数据源: %w: %v", domain.ErrUpstreamUnavailable, err)
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		return nil, fmt.Errorf("上游目标不存在: %w", domain.ErrNotFound)
-	case resp.StatusCode == http.StatusTooManyRequests:
-		return nil, fmt.Errorf("上游 HTTP 429: %w", domain.ErrRateLimited)
-	case resp.StatusCode >= 500:
-		return nil, fmt.Errorf("上游 HTTP %d: %w", resp.StatusCode, domain.ErrUpstreamUnavailable)
-	case resp.StatusCode < 200 || resp.StatusCode >= 300:
-		return nil, fmt.Errorf("上游 HTTP %d: %w", resp.StatusCode, domain.ErrUpstreamUnavailable)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20+1))
-	if err != nil {
-		return nil, fmt.Errorf("读取上游响应: %w", err)
-	}
-	if len(data) > 16<<20 {
-		return nil, fmt.Errorf("上游响应超过 16 MiB: %w", domain.ErrUpstreamUnavailable)
-	}
-	return data, nil
-}
 
 // FetchTimeline 拉取单页；存在平台 ID 时优先使用该稳定标识。
 func (c *Client) FetchTimeline(ctx context.Context, req provider.FetchTimelineRequest) (provider.TimelinePage, error) {
@@ -98,7 +40,7 @@ func (c *Client) FetchTimeline(ctx context.Context, req provider.FetchTimelineRe
 	if req.Cursor != "" {
 		q.Set("cursor", req.Cursor)
 	}
-	data, err := c.get(ctx, "/2/profile/"+url.PathEscape(target)+"/statuses", q)
+	data, err := c.http.Get(ctx, "/2/profile/"+url.PathEscape(target)+"/statuses", q)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) && req.Cursor == "" {
 			profile, profileErr := c.fetchProfile(ctx, target)
@@ -146,7 +88,7 @@ func (c *Client) FetchTimeline(ctx context.Context, req provider.FetchTimelineRe
 }
 
 func (c *Client) fetchProfile(ctx context.Context, target string) (*provider.AccountProfile, error) {
-	data, err := c.get(ctx, "/2/profile/"+url.PathEscape(target), nil)
+	data, err := c.http.Get(ctx, "/2/profile/"+url.PathEscape(target), nil)
 	if err != nil {
 		return nil, fmt.Errorf("获取账号资料: %w", err)
 	}
@@ -168,7 +110,7 @@ func (c *Client) FetchPost(ctx context.Context, id string) (domain.Post, error) 
 	if id == "" {
 		return domain.Post{}, fmt.Errorf("帖子 ID 不能为空: %w", domain.ErrInvalidArgument)
 	}
-	data, err := c.get(ctx, "/2/status/"+url.PathEscape(id), nil)
+	data, err := c.http.Get(ctx, "/2/status/"+url.PathEscape(id), nil)
 	if err != nil {
 		return domain.Post{}, err
 	}
