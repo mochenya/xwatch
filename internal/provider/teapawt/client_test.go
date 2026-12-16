@@ -189,7 +189,7 @@ func TestRSSProxyLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := page.Records[0].Post
-	if p.Content != "https://t.co/abc https://other.test/t.co/def" || p.QuotedPost == nil || p.QuotedPost.Content != "https://t.co/xyz" || !strings.Contains(p.RawJSON, "/t.co/abc") {
+	if p.ContentIncomplete || p.Content != "https://t.co/abc https://other.test/t.co/def" || p.QuotedPost == nil || !p.QuotedPost.ContentIncomplete || p.QuotedPost.Content != "https://t.co/xyz" || !strings.Contains(p.RawJSON, "/t.co/abc") {
 		t.Fatalf("%+v", p)
 	}
 }

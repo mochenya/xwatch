@@ -34,6 +34,7 @@ func New(baseURL, userAgent string, timeout, interval time.Duration) *Client {
 func (c *Client) Name() string { return "teapawt" }
 
 var bannerID = regexp.MustCompile("^/profile_banners/([0-9]+)/")
+var shortLinkOnly = regexp.MustCompile(`^https?://t\.co/[a-zA-Z0-9]+$`)
 var numeric = regexp.MustCompile("^[0-9]{1,32}$")
 
 func invalid(msg string) error {
@@ -144,6 +145,10 @@ func (c *Client) FetchTimeline(ctx context.Context, r provider.FetchTimelineRequ
 		for p := &rec.Post; p != nil; p = p.QuotedPost {
 			// 实例代理只负责跳转，正文应能在更换实例后继续使用。
 			p.Content = strings.ReplaceAll(p.Content, c.proxyPrefix, "https://t.co/")
+			// 仅含短链时 RSS 可能隐藏整篇文章，交由现有补全策略核实。
+			if shortLinkOnly.MatchString(p.Content) {
+				p.ContentIncomplete = true
+			}
 		}
 		page.Records = append(page.Records, rec)
 	}

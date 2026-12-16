@@ -116,6 +116,7 @@ func TestHydrateOnlyNewPosts(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 	rec := record("901")
 	rec.Post.ContentIncomplete = true
+	rec.Post.AuthorID = "1"
 	full := record("901").Post
 	full.Content = "完整正文"
 	f := &fakeProvider{pages: map[string]provider.TimelinePage{"person:": {Profile: &provider.AccountProfile{PlatformID: "1", Username: "person"}, Records: []provider.FetchedRecord{rec}}}, posts: map[string]domain.Post{"901": full}}
@@ -133,7 +134,7 @@ func TestHydrateOnlyNewPosts(t *testing.T) {
 		t.Fatalf("hydrate calls = %d", f.postCalls)
 	}
 	p, err := e.GetPost(ctx, "901")
-	if err != nil || p.Content != "完整正文" {
+	if err != nil || p.Author.PlatformID != "1" || p.Content != "完整正文" {
 		t.Fatalf("post %+v %v", p, err)
 	}
 }
