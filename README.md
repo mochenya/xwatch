@@ -2,6 +2,10 @@
 
 xwatch 是本地单机的 X 账号分组监控工具：从公开账号采集时间线，将帖子与事件保存在 SQLite，并提供无状态查询。一个账号可以属于多个分组；原创、引用、纯转发和回复分别记录为时间线事件，同一帖子只存一份。
 
+> [!IMPORTANT]
+> **原 FxEmbed 时间线接口已失效，xwatch 已将默认数据源切换为 Teapawt RSS。**
+> 新源无需登录、API Key 或付费订阅。升级后若仍指定了 FxEmbed，请按[数据源切换说明](#数据源)更新配置。
+
 ## 安装
 
 需要 Go 1.27.4 或更高版本。在源码目录执行：
@@ -30,7 +34,12 @@ xwatch account import accounts.json
 
 ## 数据源
 
-默认使用 **Teapawt RSS**（`https://nitter.cf`），无需登录、密钥或付费订阅。升级后，只有 `[fxembed]` 配置但未指定 `provider` 的用户也会切换到 RSS。需要沿用旧源时设置 `provider = "fxembed"`，或临时运行 `XWATCH_PROVIDER=fxembed xwatch sync`。不会自动切换实例或混用两个源。
+默认实例为 `https://nitter.cf`。升级后可运行 `xwatch config show`，确认生效的 `provider` 为 `teapawt`。
+
+- **未指定数据源**的用户无需修改配置。单独保留旧的 `[fxembed]` 配置段不会启用旧源。
+- **显式指定了旧源**的用户请把 TOML 顶层的 `provider = "fxembed"` 改为 `provider = "teapawt"`。若设置了环境变量 `XWATCH_PROVIDER=fxembed`，请移除它或改为 `teapawt`，环境变量优先于配置文件。
+
+切换数据源无需迁移数据库或重新添加账号。FxEmbed 适配器仅为兼容旧配置而保留，RSS 请求失败时不会自动回退到旧源。
 
 RSS 的回复覆盖、视频、翻页和文章补全存在限制，详见 [RSS 与 FxEmbed 的差异](docs/agents/teapawt.md)。
 
@@ -48,12 +57,6 @@ base_url = "https://nitter.cf"
 user_agent = "xwatch/0.1"
 timeout = "15s"
 request_interval = "1s"
-
-[fxembed]
-base_url = "https://api.fxtwitter.com"
-user_agent = "xwatch/0.1"
-timeout = "15s"
-request_interval = "200ms"
 
 [sync]
 concurrency = 2

@@ -19,7 +19,7 @@
 ```
 
 - **下游入口接口（`app.Engine`）**：面向 CLI、MCP 与后续 RESTful API 共享的统一核心接口和 DTO，屏蔽内部实现细节。
-- **上游数据源接口（`provider.Provider`）**：隔离外部数据源（默认 [Teapawt RSS](teapawt.md)，可选 FxEmbed），向上仅提供数据源无关的规范化帖子与时间线记录。
+- **上游数据源接口（`provider.Provider`）**：隔离外部数据源（默认 [Teapawt RSS](teapawt.md)，保留旧版 FxEmbed 适配器），向上仅提供数据源无关的规范化帖子与时间线记录。
 - **持久化接口（`store.Store`）**：隔离存储实现（首版纯 Go SQLite `modernc.org/sqlite` + 原生 SQL），便于未来替换数据库后端。
 
 ## 核心模块树

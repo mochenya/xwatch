@@ -4,7 +4,7 @@
 
 1. `internal/domain` + `internal/config`：确定核心模型、哨兵错误与 TOML/ENV/Flag 配置加载。
 2. `internal/store` + `internal/store/sqlite`：落地 5 张表迁移、单事务写入与查询 SQL，配 `:memory:` SQLite 单测。
-3. `internal/provider` + `internal/provider/fxembed`：落地 HTTP 抓取、内容归一化与 `httptest` 契约测试。
+3. `internal/provider` + `internal/provider/teapawt`：落地 HTTP 抓取、内容归一化与 `httptest` 契约测试。
 4. `internal/app`：落地 `Engine`（分组、账号与 JSON 导入、同步翻页算法、查询组装），配内存 SQLite + `FakeProvider` 集成测试。
 5. `internal/cli` + `cmd/xwatch`：落地 Cobra 命令树、JSON 输出、退出码映射与端到端冒烟测试。
 
@@ -22,7 +22,7 @@
 | `make fmt` | `gofmt -w .` | 格式化全部 Go 源码 |
 | `make vet` | `go vet ./...` | 运行 Go 静态检查 |
 | `make test` | `go test -race ./...` | 运行全部离线测试并启用竞态检测 |
-| `make test-live` | `go test -tags=live -v ./internal/provider/fxembed/...` | 手动验证真实 FxEmbed 接口（不进日常门禁） |
+| `make test-live` | `go test -tags=live -v ./internal/provider/fxembed/...` | 仅探测旧版 FxEmbed，不验证当前默认的 Teapawt RSS |
 | `make build` | `go build -o bin/xwatch ./cmd/xwatch` | 构建本地可执行文件 |
 | `make check` | `fmt-check + vet + test + build` | **开发/提交前必跑的一键门禁** |
 

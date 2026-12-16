@@ -1,6 +1,6 @@
 # Teapawt RSS 与 FxEmbed 的差异
 
-默认源为 `teapawt`，使用 [nitter.cf](https://nitter.cf)。[上游 README](https://github.com/4cuck/teapawt#readme) 允许抓取列出的公共实例。[实例状态](https://status.d420.net/) 只能反映监控结果。遇到实例故障，可用 `XWATCH_TEAPAWT_BASE_URL=https://teapaw.org` 手动切换。配置示例见 [README](../../README.md#配置)。
+原 FxEmbed 时间线接口已失效，默认源已切换为 `teapawt`。当前使用 [nitter.cf](https://nitter.cf)。[上游 README](https://github.com/4cuck/teapawt#readme) 允许抓取列出的公共实例。[实例状态](https://status.d420.net/) 只能反映监控结果。遇到实例故障，可用 `XWATCH_TEAPAWT_BASE_URL=https://teapaw.org` 手动切换。配置示例见 [README](../../README.md#配置)。
 
 ## 请求流程
 
