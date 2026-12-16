@@ -49,7 +49,7 @@ internal/
 
 - **监控名单（3 张表）**：`groups`（分组）、`accounts`（监控账号：仅存 `platform_id`、`username`、`display_name`、`active`、`last_synced_at` 等核心字段，不存头像/简介）、`group_accounts`（多对多关系）。
 - **采集内容（2 张表）**：
-  - `posts`：按 X 帖子 ID 唯一存一份规范帖子（含归一化纯文本 `content`、作者轻量快照、`quoted_post_id` / `reply_to_post_id` 关联、可选 `media_json`、`content_complete` 完整性标记及 `raw_json` 留底），允许残缺预览记录单向升级为完整正文。作者及关联字段独立补缺，作者数字 ID 冲突时回滚。
+  - `posts`：按 X 帖子 ID 唯一存一份规范帖子（含归一化纯文本 `content`、作者轻量快照、`quoted_post_id` / `reply_to_post_id` 关联、可选 `media_json`、`content_complete` 完整性标记及 `raw_json` 留底），允许残缺预览记录单向升级为完整正文。数据源确认提取到文章全文时可纠正误标完整的旧正文。作者及关联字段独立补缺，作者数字 ID 冲突时回滚。
   - `timeline_events`：记录监控账号的时间线动作（`original` / `quote` / `repost` / `reply`）与 `discovered_at`，以 `(account_id, post_id, event_type)` 唯一去重。
 
 ## 同步核心不变量

@@ -126,7 +126,7 @@ func TestFetchPost(t *testing.T) {
  <div class="tweet-content">Intro</div><a href="/alice/article/11"></a></div><div class="tweet-content">other</div>`)
 	})
 	p, err := c.FetchPost(t.Context(), "2132941505845239908")
-	if err != nil || p.Content != "Intro\n\nTitle\nFull body" || p.ReplyToPostID != "20" || p.AuthorUsername != "alice" {
+	if err != nil || !p.FullArticle || p.Content != "Intro\n\nTitle\nFull body" || p.ReplyToPostID != "20" || p.AuthorUsername != "alice" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if _, err = c.FetchPost(t.Context(), "21"); !errors.Is(err, domain.ErrUpstreamUnavailable) {

@@ -128,6 +128,7 @@ func decodePost(raw json.RawMessage, depth int) (*domain.Post, error) {
 			}
 		}
 		p.ContentIncomplete = len(blocks) == 0
+		p.FullArticle = len(blocks) > 0
 		pieces := []string{}
 		title := strings.TrimSpace(s.Article.Title)
 		// 保留作者发帖时附带的外层导语，但移除冗余的站内文章跳转链接。

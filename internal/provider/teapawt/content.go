@@ -340,7 +340,12 @@ func (c *Client) readArticle(ctx context.Context, path string, p *domain.Post) e
 	if author := class(article, "author"); author != nil {
 		author.Parent.RemoveChild(author)
 	}
-	p.Content = strings.TrimSpace(p.Content + "\n\n" + bodyText(article))
+	body := bodyText(article)
+	if body == "" {
+		return invalid("文章正文为空")
+	}
+	p.FullArticle = true
+	p.Content = strings.TrimSpace(p.Content + "\n\n" + body)
 	if cover := attr(class(note, "cover"), "src"); strings.HasPrefix(cover, "https://") {
 		p.Media = append(p.Media, domain.MediaItem{Type: "photo", URL: cover})
 	}

@@ -217,6 +217,7 @@ func TestFetchPostDirectAndNoSave(t *testing.T) {
 
 	mainPost := record("701").Post
 	mainPost.Content = "主帖内容"
+	mainPost.FullArticle = true
 	mainPost.Media = []domain.MediaItem{{Type: "photo", URL: "https://example.test/main.jpg"}}
 	mainPost.QuotedPost = &quotedPreview
 
@@ -243,13 +244,19 @@ func TestFetchPostDirectAndNoSave(t *testing.T) {
 		t.Fatalf("expected not saved, got %v", err)
 	}
 
-	// 默认保存至 posts 表但不产生时间线事件。
+	// 早期同步可能将短链预览误标为完整正文。
+	legacy := record("701").Post
+	legacy.Content = "https://t.co/abc"
+	legacy.AuthorID = "42"
+	if _, err = db.SavePost(ctx, legacy, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	got, err = e.FetchPost(ctx, app.FetchPostRequest{Target: "https://x.com/user/status/701"})
 	if err != nil || len(got.Media) != 1 || got.QuotedPost == nil || got.QuotedPost.Content != "被引用全文" {
 		t.Fatalf("saved fetch: %+v %v", got, err)
 	}
 	saved, err := e.GetPost(ctx, "https://x.com/user/status/701")
-	if err != nil || saved.QuotedPost == nil || saved.QuotedPost.Content != "被引用全文" {
+	if err != nil || saved.Content != mainPost.Content || saved.QuotedPost == nil || saved.QuotedPost.Content != "被引用全文" {
 		t.Fatalf("get saved by url: %+v %v", saved, err)
 	}
 	q, err := e.QueryTimeline(ctx, app.QueryTimelineRequest{})

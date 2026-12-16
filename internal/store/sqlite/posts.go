@@ -47,7 +47,7 @@ func savePost(ctx context.Context, tx *sql.Tx, p domain.Post, now time.Time, dep
 		return false, fmt.Errorf("帖子 %s 的作者 ID 冲突: %w", p.ID, domain.ErrInvalidArgument)
 	}
 	// 引用预览可能已有完整正文，但缺少本人时间线才提供的作者和关联。
-	upgrade := !complete && !p.ContentIncomplete
+	upgrade := !p.ContentIncomplete && (!complete || p.FullArticle && p.Content != "")
 	_, err = tx.ExecContext(ctx, `INSERT INTO posts(
 		id,url,author_id,author_username,author_name,content,published_at,quoted_post_id,
 		reply_to_post_id,media_json,raw_json,created_at,content_complete

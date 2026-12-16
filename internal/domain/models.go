@@ -65,18 +65,20 @@ type Account struct {
 
 // Post 是去重后的帖子及其最多两层引用上下文。
 type Post struct {
-	ID                string      `json:"id"`
-	URL               string      `json:"url"`
-	AuthorID          string      `json:"author_id"`
-	AuthorUsername    string      `json:"author_username"`
-	AuthorName        string      `json:"author_name"`
-	Content           string      `json:"content"`
-	PublishedAt       time.Time   `json:"published_at"`
-	ReplyToPostID     string      `json:"reply_to_post_id,omitempty"`
-	Media             []MediaItem `json:"media,omitempty"`
-	RawJSON           string      `json:"-"`
-	ContentIncomplete bool        `json:"-"`
-	QuotedPost        *Post       `json:"quoted_post,omitempty"`
+	ID             string      `json:"id"`
+	URL            string      `json:"url"`
+	AuthorID       string      `json:"author_id"`
+	AuthorUsername string      `json:"author_username"`
+	AuthorName     string      `json:"author_name"`
+	Content        string      `json:"content"`
+	PublishedAt    time.Time   `json:"published_at"`
+	ReplyToPostID  string      `json:"reply_to_post_id,omitempty"`
+	Media          []MediaItem `json:"media,omitempty"`
+	RawJSON        string      `json:"-"`
+	// FullArticle 仅在本次响应确实包含文章正文时置位，允许修复误标完整的预览。
+	FullArticle       bool  `json:"-"`
+	ContentIncomplete bool  `json:"-"`
+	QuotedPost        *Post `json:"quoted_post,omitempty"`
 }
 
 // TimelineEvent 记录账号时间线中发现的一次动作。
