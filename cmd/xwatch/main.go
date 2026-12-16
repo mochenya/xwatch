@@ -14,7 +14,9 @@ import (
 	"github.com/mochenya/xwatch/internal/cli"
 	"github.com/mochenya/xwatch/internal/config"
 	"github.com/mochenya/xwatch/internal/mcp"
+	"github.com/mochenya/xwatch/internal/provider"
 	"github.com/mochenya/xwatch/internal/provider/fxembed"
+	"github.com/mochenya/xwatch/internal/provider/teapawt"
 	"github.com/mochenya/xwatch/internal/store/sqlite"
 )
 
@@ -64,9 +66,15 @@ func main() {
 		if err != nil {
 			return nil, nil, err
 		}
-		timeout, _ := time.ParseDuration(c.FxEmbed.Timeout)
-		interval, _ := time.ParseDuration(c.FxEmbed.RequestInterval)
-		source := fxembed.New(c.FxEmbed.BaseURL, c.FxEmbed.UserAgent, timeout, interval)
+		cfg := c.ActiveSource()
+		timeout, _ := time.ParseDuration(cfg.Timeout)
+		interval, _ := time.ParseDuration(cfg.RequestInterval)
+		var source provider.Provider
+		if c.Provider == "fxembed" {
+			source = fxembed.New(cfg.BaseURL, cfg.UserAgent, timeout, interval)
+		} else {
+			source = teapawt.New(cfg.BaseURL, cfg.UserAgent, timeout, interval)
+		}
 		engine := app.New(db, source, app.Options{
 			Concurrency:     c.Sync.Concurrency,
 			DefaultMaxPages: c.Sync.DefaultMaxPages,

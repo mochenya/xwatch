@@ -20,16 +20,18 @@ var ErrInvalidConfig = errors.New("配置无效")
 
 // Config 保存最终生效的运行参数。
 type Config struct {
-	ConfigPath string  `toml:"-" json:"config_path"`
-	DB         string  `toml:"db" json:"db"`
-	FxEmbed    FxEmbed `toml:"fxembed" json:"fxembed"`
-	Sync       Sync    `toml:"sync" json:"sync"`
-	Log        Log     `toml:"log" json:"log"`
-	MCP        MCP     `toml:"mcp" json:"mcp"`
+	ConfigPath string `toml:"-" json:"config_path"`
+	DB         string `toml:"db" json:"db"`
+	Provider   string `toml:"provider" json:"provider"`
+	Teapawt    Source `toml:"teapawt" json:"teapawt"`
+	FxEmbed    Source `toml:"fxembed" json:"fxembed"`
+	Sync       Sync   `toml:"sync" json:"sync"`
+	Log        Log    `toml:"log" json:"log"`
+	MCP        MCP    `toml:"mcp" json:"mcp"`
 }
 
-// FxEmbed 保存数据源连接与限速配置。
-type FxEmbed struct {
+// Source 保存数据源连接与限速配置。
+type Source struct {
 	BaseURL         string `toml:"base_url" json:"base_url"`
 	UserAgent       string `toml:"user_agent" json:"user_agent"`
 	Timeout         string `toml:"timeout" json:"timeout"`
@@ -92,7 +94,9 @@ func Load(o Overrides) (Config, error) {
 	c := Config{
 		ConfigPath: filepath.Join(configDir, "xwatch", "config.toml"),
 		DB:         filepath.Join(dataDir, "xwatch", "xwatch.db"),
-		FxEmbed:    FxEmbed{BaseURL: "https://api.fxtwitter.com", UserAgent: "xwatch/0.1", Timeout: "15s", RequestInterval: "200ms"},
+		Provider:   "teapawt",
+		Teapawt:    Source{BaseURL: "https://nitter.cf", UserAgent: "xwatch/0.1", Timeout: "15s", RequestInterval: "1s"},
+		FxEmbed:    Source{BaseURL: "https://api.fxtwitter.com", UserAgent: "xwatch/0.1", Timeout: "15s", RequestInterval: "200ms"},
 		Sync:       Sync{Concurrency: 2, DefaultMaxPages: 5, HydrateArticles: true},
 		Log:        Log{Level: "info", Format: "text"},
 		MCP:        MCP{Listen: "127.0.0.1:8080", Path: "/mcp"},
@@ -118,6 +122,11 @@ func Load(o Overrides) (Config, error) {
 		target *string
 	}{
 		{"XWATCH_DB", &c.DB},
+		{"XWATCH_PROVIDER", &c.Provider},
+		{"XWATCH_TEAPAWT_BASE_URL", &c.Teapawt.BaseURL},
+		{"XWATCH_TEAPAWT_USER_AGENT", &c.Teapawt.UserAgent},
+		{"XWATCH_TEAPAWT_TIMEOUT", &c.Teapawt.Timeout},
+		{"XWATCH_TEAPAWT_REQUEST_INTERVAL", &c.Teapawt.RequestInterval},
 		{"XWATCH_FXEMBED_BASE_URL", &c.FxEmbed.BaseURL},
 		{"XWATCH_FXEMBED_USER_AGENT", &c.FxEmbed.UserAgent},
 		{"XWATCH_FXEMBED_TIMEOUT", &c.FxEmbed.Timeout},
@@ -264,20 +273,24 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.DB) == "" {
 		return invalid("数据库路径不能为空")
 	}
-	u, e := url.Parse(c.FxEmbed.BaseURL)
+	if c.Provider != "fxembed" && c.Provider != "teapawt" {
+		return invalid("provider 必须为 teapawt 或 fxembed")
+	}
+	source := c.ActiveSource()
+	u, e := url.Parse(source.BaseURL)
 	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return invalid("fxembed.base_url 必须是 HTTP 或 HTTPS 地址")
+		return invalid(c.Provider + ".base_url 必须是 HTTP 或 HTTPS 地址")
 	}
-	if strings.TrimSpace(c.FxEmbed.UserAgent) == "" {
-		return invalid("fxembed.user_agent 不能为空")
+	if strings.TrimSpace(source.UserAgent) == "" {
+		return invalid(c.Provider + ".user_agent 不能为空")
 	}
-	timeout, e := time.ParseDuration(c.FxEmbed.Timeout)
+	timeout, e := time.ParseDuration(source.Timeout)
 	if e != nil || timeout <= 0 {
-		return invalid("fxembed.timeout 必须是正时长，例如 15s")
+		return invalid(c.Provider + ".timeout 必须是正时长，例如 15s")
 	}
-	interval, e := time.ParseDuration(c.FxEmbed.RequestInterval)
+	interval, e := time.ParseDuration(source.RequestInterval)
 	if e != nil || interval < 0 {
-		return invalid("fxembed.request_interval 必须是非负时长，例如 200ms")
+		return invalid(c.Provider + ".request_interval 必须是非负时长，例如 200ms")
 	}
 	if c.Sync.Concurrency < 1 || c.Sync.DefaultMaxPages < 1 {
 		return invalid("sync.concurrency 和 sync.default_max_pages 必须为正整数")
@@ -340,4 +353,12 @@ func (m MCP) ValidateForHTTP() error {
 		return fmt.Errorf("非本机监听或反代暴露必须配置 mcp.token（或 XWATCH_MCP_TOKEN），如仅限受信内网调试可显式开启 allow_insecure_no_auth: %w", ErrInvalidConfig)
 	}
 	return nil
+}
+
+// ActiveSource 返回选中数据源的连接配置。
+func (c Config) ActiveSource() Source {
+	if c.Provider == "fxembed" {
+		return c.FxEmbed
+	}
+	return c.Teapawt
 }

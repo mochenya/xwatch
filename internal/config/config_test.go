@@ -121,3 +121,34 @@ allowed_origins = ["https://app.example.com"]
 		})
 	}
 }
+
+func TestProviderSelection(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	c, err := config.Load(config.Overrides{})
+	if err != nil || c.Provider != "teapawt" || c.ActiveSource().BaseURL != "https://nitter.cf" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	path := filepath.Join(dir, "config.toml")
+	if err = os.WriteFile(path, []byte("provider='fxembed'\n[teapawt]\ntimeout='bad'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XWATCH_CONFIG", path)
+	c, err = config.Load(config.Overrides{})
+	if err != nil || c.ActiveSource() != c.FxEmbed {
+		t.Fatalf("%+v %v", c, err)
+	}
+	t.Setenv("XWATCH_PROVIDER", "teapawt")
+	if _, err = config.Load(config.Overrides{}); !errors.Is(err, config.ErrInvalidConfig) {
+		t.Fatal(err)
+	}
+	t.Setenv("XWATCH_TEAPAWT_TIMEOUT", "5s")
+	c, err = config.Load(config.Overrides{})
+	if err != nil || c.ActiveSource().Timeout != "5s" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	t.Setenv("XWATCH_PROVIDER", "unknown")
+	if _, err = config.Load(config.Overrides{}); !errors.Is(err, config.ErrInvalidConfig) {
+		t.Fatal(err)
+	}
+}

@@ -33,5 +33,5 @@ _Avoid_: Retweet with comment, comment repost
 _Avoid_: Retweet, forward, share
 
 **Provider（数据源）**:
-向上游平台获取 **Watched Account** 时间线与完整 **Post** 数据的可替换数据来源（首版实现为 FxEmbed），负责将上游协议细节归一化为数据源无关的领域数据。
+向上游平台获取 **Watched Account** 时间线与完整 **Post** 数据的可替换数据来源（默认 Teapawt RSS，可选 FxEmbed），负责将上游协议细节归一化为数据源无关的领域数据。
 _Avoid_: Scraper, crawler, fetcher, client

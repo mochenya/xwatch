@@ -28,12 +28,26 @@ xwatch account import accounts.json
 
 业务结果以 JSON 输出到标准输出，诊断和日志输出到标准错误；`--compact` 可输出单行 JSON。同步部分账号失败时仍输出完整结果，并返回退出码 4；其他退出码见 [CLI 契约](docs/agents/cli.md)。
 
+## 数据源
+
+默认使用 **Teapawt RSS**（`https://nitter.cf`），无需登录、密钥或付费订阅。升级后，只有 `[fxembed]` 配置但未指定 `provider` 的用户也会切换到 RSS。需要沿用旧源时设置 `provider = "fxembed"`，或临时运行 `XWATCH_PROVIDER=fxembed xwatch sync`。不会自动切换实例或混用两个源。
+
+RSS 的回复覆盖、视频、翻页和文章补全存在限制，详见 [RSS 与 FxEmbed 的差异](docs/agents/teapawt.md)。
+
 ## 配置
 
 默认配置文件为 `~/.config/xwatch/config.toml`，默认数据库为 `~/.local/share/xwatch/xwatch.db`；设置 `XDG_CONFIG_HOME` 和 `XDG_DATA_HOME` 可更改默认目录。配置文件可省略；`xwatch config show` 查看合并结果。优先级为命令行参数、环境变量、配置文件、内置默认值。
 
 ```toml
 db = "~/.local/share/xwatch/xwatch.db"
+
+provider = "teapawt"
+
+[teapawt]
+base_url = "https://nitter.cf"
+user_agent = "xwatch/0.1"
+timeout = "15s"
+request_interval = "1s"
 
 [fxembed]
 base_url = "https://api.fxtwitter.com"
@@ -58,6 +72,8 @@ trusted_proxy = false
 allowed_hosts = []
 allowed_origins = []
 ```
+
+数据源可用 `XWATCH_PROVIDER` 选择。Teapawt 的环境变量为 `XWATCH_TEAPAWT_BASE_URL`、`XWATCH_TEAPAWT_USER_AGENT`、`XWATCH_TEAPAWT_TIMEOUT` 和 `XWATCH_TEAPAWT_REQUEST_INTERVAL`。只校验所选数据源的连接配置。
 
 全局参数包括 `--config`、`--db`、`--log-level`、`--log-format` 和 `--compact`。对应环境变量分别为 `XWATCH_CONFIG`、`XWATCH_DB`、`XWATCH_LOG_LEVEL`、`XWATCH_LOG_FORMAT`；其他配置可用 `XWATCH_FXEMBED_BASE_URL`、`XWATCH_FXEMBED_USER_AGENT`、`XWATCH_FXEMBED_TIMEOUT`、`XWATCH_FXEMBED_REQUEST_INTERVAL`、`XWATCH_SYNC_CONCURRENCY`、`XWATCH_SYNC_DEFAULT_MAX_PAGES`、`XWATCH_SYNC_HYDRATE_ARTICLES` 及 `XWATCH_MCP_LISTEN`、`XWATCH_MCP_PATH`、`XWATCH_MCP_TOKEN`、`XWATCH_MCP_TRUSTED_PROXY`、`XWATCH_MCP_ALLOWED_HOSTS`、`XWATCH_MCP_ALLOWED_ORIGINS`、`XWATCH_MCP_ALLOW_INSECURE_NO_AUTH` 覆盖。
 

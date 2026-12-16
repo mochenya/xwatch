@@ -10,8 +10,9 @@
 
 ## 上游数据源隔离
 
+- [Teapawt RSS](teapawt.md) 的 XML、HTML、嵌入元数据与事件识别规则只在 `internal/provider/teapawt` 内处理。
 - FxEmbed 专有原语（`reposted_by`、`is_note_tweet`、`article.content.blocks`、`tombstone`、`raw_text`）**必须完全消化在 `internal/provider/fxembed` 内部**，不得出现在 `domain`、`store`、`app` 或输出 DTO 中。
-- 长帖与 X Article 在数据源层统一归一化为可读纯文本 `Content`；原始上游响应仅原样保存在 `posts.raw_json` 中留底。
+- 长帖与 X Article 在数据源层统一归一化为可读纯文本 `Content`；上游原始内容仅以 JSON（非 JSON 片段包在对象中）保存在 `posts.raw_json` 中留底。
 
 ## 监控账号标识与改名同步
 
@@ -35,5 +36,5 @@
 ## 测试策略与隔离
 
 - 核心业务逻辑测试（`internal/app`）直接注入真实内存 SQLite（`:memory:`）与内存 `FakeProvider`，不为 `store.Store` 编写假 Map Mock。
-- FxEmbed 适配器测试使用 `httptest.Server` + 本地脱敏 JSON 样本，保证默认 `go test ./...` 100% 离线可复现。
+- 数据源适配器测试使用 `httptest.Server` + 本地 JSON、XML 或 HTML 样本，保证默认 `go test ./...` 100% 离线可复现。
 - 访问真实公网接口的探测测试使用 `//go:build live` 标签与默认门禁隔离；**允许在开发与排障期间主动运行 `make test-live`（通过环境变量指定测试账号）或用临时数据库路径（`XWATCH_DB=/tmp/...`）对公开 X 账号发起真实请求以验证字段解析与边界行为**，排查完成后不污染默认本地库。
