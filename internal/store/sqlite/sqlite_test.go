@@ -164,3 +164,35 @@ func TestMergePostMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSaveExpandedLinks(t *testing.T) {
+	ctx := t.Context()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now()
+	p := domain.Post{ID: "42", PublishedAt: now}
+	const full = "Read https://www.example.org/news"
+	for _, tc := range []struct{ in, want string }{
+		{"Read https://mirror.test/t.co/abc", "Read https://mirror.test/t.co/abc"},
+		{"Read https://t.co/abc", "Read https://t.co/abc"},
+		{"Changed https://example.org/other", "Read https://t.co/abc"},
+		{full, full},
+		{"Read https://t.co/abc", full},
+		{"Read https://example.org/other", full},
+	} {
+		p.Content = tc.in
+		if _, err = db.SavePost(ctx, p, now); err != nil {
+			t.Fatal(err)
+		}
+		got, err := db.GetPostWithContext(ctx, p.ID)
+		if err != nil || got.Content != tc.want {
+			t.Fatalf("%q: %+v %v", tc.in, got, err)
+		}
+	}
+	if !domain.ImprovesPostLinks("Read example.org/ne…", full) {
+		t.Fatal("未恢复省略链接")
+	}
+}

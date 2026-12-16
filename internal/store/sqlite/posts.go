@@ -36,9 +36,9 @@ func savePost(ctx context.Context, tx *sql.Tx, p domain.Post, now time.Time, dep
 	if p.ReplyToPostID != "" {
 		reply = p.ReplyToPostID
 	}
-	var authorID string
+	var authorID, content string
 	var complete bool
-	err = tx.QueryRowContext(ctx, `SELECT author_id, content_complete FROM posts WHERE id=?`, p.ID).Scan(&authorID, &complete)
+	err = tx.QueryRowContext(ctx, `SELECT author_id, content_complete, content FROM posts WHERE id=?`, p.ID).Scan(&authorID, &complete, &content)
 	created := err == sql.ErrNoRows
 	if err != nil && !created {
 		return false, err
@@ -48,6 +48,7 @@ func savePost(ctx context.Context, tx *sql.Tx, p domain.Post, now time.Time, dep
 	}
 	// 引用预览可能已有完整正文，但缺少本人时间线才提供的作者和关联。
 	upgrade := !p.ContentIncomplete && (!complete || p.FullArticle && p.Content != "")
+	replaceText := upgrade || !p.ContentIncomplete && domain.ImprovesPostLinks(content, p.Content)
 	_, err = tx.ExecContext(ctx, `INSERT INTO posts(
 		id,url,author_id,author_username,author_name,content,published_at,quoted_post_id,
 		reply_to_post_id,media_json,raw_json,created_at,content_complete
@@ -64,7 +65,7 @@ func savePost(ctx context.Context, tx *sql.Tx, p domain.Post, now time.Time, dep
 			AND excluded.media_json NOT IN ('null','[]') THEN excluded.media_json ELSE posts.media_json END,
 		content_complete=MAX(posts.content_complete,excluded.content_complete)`,
 		p.ID, p.URL, p.AuthorID, p.AuthorUsername, p.AuthorName, p.Content, p.PublishedAt.UTC().Unix(),
-		quoted, reply, string(media), raw, now.UTC().Unix(), !p.ContentIncomplete, upgrade, upgrade, upgrade)
+		quoted, reply, string(media), raw, now.UTC().Unix(), !p.ContentIncomplete, replaceText, replaceText, upgrade)
 	return created, err
 }
 

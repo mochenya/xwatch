@@ -138,3 +138,40 @@ func isSupportedPostHost(host string) bool {
 	}
 	return false
 }
+
+var shortURL = regexp.MustCompile(`^https?://(?:[^/?#\s]+/)?t\.co/([A-Za-z0-9]+)$`)
+
+// ImprovesPostLinks 仅允许相同正文中的短链或省略链接单向升级，防止不同版本相互覆盖。
+func ImprovesPostLinks(old, next string) bool {
+	if old == next || !strings.Contains(next, "://") {
+		return false
+	}
+	before, after := strings.Fields(old), strings.Fields(next)
+	if len(before) != len(after) {
+		return false
+	}
+	improved := false
+	for i, a := range before {
+		b := after[i]
+		if a == b {
+			continue
+		}
+		u, err := url.Parse(b)
+		if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			return false
+		}
+		if m := shortURL.FindStringSubmatch(a); m != nil {
+			if shortURL.MatchString(b) && b != "https://t.co/"+m[1] {
+				return false
+			}
+		} else {
+			prefix := strings.TrimSuffix(strings.TrimSuffix(a, "…"), "...")
+			target := strings.TrimPrefix(strings.TrimPrefix(b, u.Scheme+"://"), "www.")
+			if prefix == a || !strings.Contains(prefix, ".") || (!strings.HasPrefix(target, prefix) && !strings.HasPrefix(b, prefix)) {
+				return false
+			}
+		}
+		improved = true
+	}
+	return improved
+}
