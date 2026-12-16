@@ -20,11 +20,14 @@ import (
 )
 
 // Client 在并发同步的账号之间共享请求间隔。
-type Client struct{ http *httpclient.Client }
+type Client struct {
+	http        *httpclient.Client
+	proxyPrefix string
+}
 
 // New 构建无需凭证的 RSS 客户端。
 func New(baseURL, userAgent string, timeout, interval time.Duration) *Client {
-	return &Client{http: httpclient.New(baseURL, userAgent, timeout, interval)}
+	return &Client{http: httpclient.New(baseURL, userAgent, timeout, interval), proxyPrefix: strings.TrimRight(baseURL, "/") + "/t.co/"}
 }
 
 // Name 返回配置使用的数据源名称。
@@ -137,6 +140,10 @@ func (c *Client) FetchTimeline(ctx context.Context, r provider.FetchTimelineRequ
 		rec, err := it.record(p)
 		if err != nil {
 			return provider.TimelinePage{}, err
+		}
+		for p := &rec.Post; p != nil; p = p.QuotedPost {
+			// 实例代理只负责跳转，正文应能在更换实例后继续使用。
+			p.Content = strings.ReplaceAll(p.Content, c.proxyPrefix, "https://t.co/")
 		}
 		page.Records = append(page.Records, rec)
 	}

@@ -174,3 +174,22 @@ func TestPostLinks(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 }
+
+func TestRSSProxyLinks(t *testing.T) {
+	c := server(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/alice" {
+			fmt.Fprint(w, profile)
+			return
+		}
+		fmt.Fprintf(w, `<rss><channel><title>Alice / @alice</title>
+ <item><link>/alice/status/1</link><description><![CDATA[<p>http://%[1]s/t.co/abc https://other.test/t.co/def</p><blockquote><p>http://%[1]s/t.co/xyz</p><footer><cite><a href="/bob/status/2132948985224794121">link</a></cite></footer></blockquote>]]></description><pubDate>Mon, 07 Dec 2026 20:31:23 GMT</pubDate></item></channel></rss>`, r.Host)
+	})
+	page, err := c.FetchTimeline(t.Context(), provider.FetchTimelineRequest{Username: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := page.Records[0].Post
+	if p.Content != "https://t.co/abc https://other.test/t.co/def" || p.QuotedPost == nil || p.QuotedPost.Content != "https://t.co/xyz" || !strings.Contains(p.RawJSON, "/t.co/abc") {
+		t.Fatalf("%+v", p)
+	}
+}
