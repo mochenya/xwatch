@@ -162,3 +162,15 @@ func TestResolveIDFromOwnPost(t *testing.T) {
 		})
 	}
 }
+
+func TestPostLinks(t *testing.T) {
+	c := server(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<div class="main-tweet"><span class="tweet-date"><a href="/alice/status/2132941505845239908"></a></span>
+ <div class="tweet-content"><a href="/bob">@bob</a> <a href="https://example.org/full?a=1&amp;b=2"><span>example…</span></a> <a href="javascript:void(0)">bad…</a></div>
+ <div class="quote"><a class="quote-link" href="/bob/status/2132941505845239907"></a><div class="quote-text"><a href="https://example.org/quoted">example...</a></div></div></div>`)
+	})
+	p, err := c.FetchPost(t.Context(), "2132941505845239908")
+	if err != nil || p.Content != "@bob https://example.org/full?a=1&b=2 bad…" || p.QuotedPost == nil || p.QuotedPost.Content != "https://example.org/quoted" {
+		t.Fatalf("%+v %v", p, err)
+	}
+}

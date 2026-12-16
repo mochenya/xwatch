@@ -69,6 +69,39 @@ func text(root *html.Node) string {
 	return strings.TrimSpace(b.String())
 }
 
+// 仅替换被省略的外链，保留提及、话题和作者自定义的链接文字。
+func bodyText(root *html.Node) string {
+	if root == nil {
+		return ""
+	}
+	var b strings.Builder
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			b.WriteString(n.Data)
+			return
+		}
+		switch n.Data {
+		case "br", "p", "hr":
+			b.WriteByte('\n')
+		case "a":
+			label := text(n)
+			if strings.HasSuffix(label, "…") || strings.HasSuffix(label, "...") {
+				href := attr(n, "href")
+				if u, err := url.Parse(href); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil {
+					b.WriteString(href)
+					return
+				}
+			}
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(root)
+	return strings.TrimSpace(b.String())
+}
+
 var permalink = regexp.MustCompile("^/([a-zA-Z0-9_]{1,15})/status/([0-9]{1,20})/?$")
 
 func linkedPost(link string) (domain.Post, error) {
@@ -162,7 +195,7 @@ func rssBody(root *html.Node, p *domain.Post, depth int) error {
 			}
 		}
 	}
-	p.Content = text(root)
+	p.Content = bodyText(root)
 	p.ContentIncomplete = articlePath(root) != ""
 	return nil
 }
@@ -246,7 +279,7 @@ func (c *Client) FetchPost(ctx context.Context, id string) (domain.Post, error) 
 				return domain.Post{}, invalid("单帖引用无效")
 			}
 			q.AuthorName = text(class(block, "fullname"))
-			q.Content = text(class(block, "quote-text"))
+			q.Content = bodyText(class(block, "quote-text"))
 			q.Media = media(block, false)
 			q.ContentIncomplete = articlePath(block) != ""
 			q.RawJSON = p.RawJSON
@@ -254,7 +287,7 @@ func (c *Client) FetchPost(ctx context.Context, id string) (domain.Post, error) 
 		}
 	}
 	p.AuthorName = text(class(main, "fullname"))
-	p.Content = text(class(main, "tweet-content"))
+	p.Content = bodyText(class(main, "tweet-content"))
 	p.Media = media(main, false)
 	if before := class(doc, "before-tweet"); before != nil {
 		for n := range before.Descendants() {
@@ -307,7 +340,7 @@ func (c *Client) readArticle(ctx context.Context, path string, p *domain.Post) e
 	if author := class(article, "author"); author != nil {
 		author.Parent.RemoveChild(author)
 	}
-	p.Content = strings.TrimSpace(p.Content + "\n\n" + text(article))
+	p.Content = strings.TrimSpace(p.Content + "\n\n" + bodyText(article))
 	if cover := attr(class(note, "cover"), "src"); strings.HasPrefix(cover, "https://") {
 		p.Media = append(p.Media, domain.MediaItem{Type: "photo", URL: cover})
 	}
