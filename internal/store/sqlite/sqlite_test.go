@@ -133,3 +133,34 @@ func TestSavePostUpgradeAndIsolation(t *testing.T) {
 		t.Fatalf("unexpected timeline rows: total=%d len=%d err=%v", total, len(rows), err)
 	}
 }
+
+func TestMergePostMetadata(t *testing.T) {
+	ctx := t.Context()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now()
+	p := domain.Post{ID: "1", PublishedAt: now, Content: "original"}
+	outer := domain.Post{ID: "2", PublishedAt: now, QuotedPost: &p}
+	if _, err = db.SavePost(ctx, outer, now); err != nil {
+		t.Fatal(err)
+	}
+	p.AuthorID = "42"
+	p.AuthorName = "Alice"
+	p.Content = "other"
+	p.ReplyToPostID = "8"
+	p.QuotedPost = &domain.Post{ID: "3", PublishedAt: now}
+	if _, err = db.SavePost(ctx, p, now); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.GetPostWithContext(ctx, "1")
+	if err != nil || got.AuthorID != "42" || got.AuthorName != "Alice" || got.Content != "original" || got.ReplyToPostID != "8" || got.QuotedPost == nil || got.QuotedPost.ID != "3" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	p.AuthorID = "99"
+	if _, err = db.SavePost(ctx, p, now); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Fatal(err)
+	}
+}

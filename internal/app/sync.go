@@ -216,19 +216,13 @@ func (e *engine) hydratePostTree(ctx context.Context, p domain.Post, depth int, 
 		}
 		if lookupErr == nil && !existing.ContentIncomplete {
 			// 本地已有完整正文时直接复用，避免重复请求上游，同时保证返回给调用方的内容完整。
-			if existing.QuotedPost == nil && p.QuotedPost != nil {
-				existing.QuotedPost = p.QuotedPost
-			}
-			p = existing
+			p = withPostMetadata(existing, p)
 		} else {
 			full, err := e.provider.FetchPost(ctx, p.ID)
 			if err != nil {
 				e.opts.Logger.Warn("补全文章正文失败，保留已有内容", "post_id", p.ID, "error", err)
 			} else if full.ID == p.ID {
-				if full.QuotedPost == nil && p.QuotedPost != nil {
-					full.QuotedPost = p.QuotedPost
-				}
-				p = full
+				p = withPostMetadata(full, p)
 			}
 		}
 	}
@@ -242,4 +236,27 @@ func (e *engine) hydratePostTree(ctx context.Context, p domain.Post, depth int, 
 		p.QuotedPost = nil
 	}
 	return p, nil
+}
+
+// 补全正文时保留时间线已验证的身份与上下文。
+func withPostMetadata(full, source domain.Post) domain.Post {
+	if source.AuthorID != "" {
+		full.AuthorID = source.AuthorID
+	}
+	if full.AuthorName == "" {
+		full.AuthorName = source.AuthorName
+	}
+	if full.AuthorUsername == "" {
+		full.AuthorUsername = source.AuthorUsername
+	}
+	if full.QuotedPost == nil {
+		full.QuotedPost = source.QuotedPost
+	}
+	if full.ReplyToPostID == "" {
+		full.ReplyToPostID = source.ReplyToPostID
+	}
+	if len(full.Media) == 0 {
+		full.Media = source.Media
+	}
+	return full
 }

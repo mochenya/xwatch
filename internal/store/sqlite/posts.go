@@ -36,19 +36,36 @@ func savePost(ctx context.Context, tx *sql.Tx, p domain.Post, now time.Time, dep
 	if p.ReplyToPostID != "" {
 		reply = p.ReplyToPostID
 	}
-	var exists int
-	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM posts WHERE id=?`, p.ID).Scan(&exists); err != nil {
+	var authorID string
+	var complete bool
+	err = tx.QueryRowContext(ctx, `SELECT author_id, content_complete FROM posts WHERE id=?`, p.ID).Scan(&authorID, &complete)
+	created := err == sql.ErrNoRows
+	if err != nil && !created {
 		return false, err
 	}
-	complete := 1
-	if p.ContentIncomplete {
-		complete = 0
+	if authorID != "" && p.AuthorID != "" && authorID != p.AuthorID {
+		return false, fmt.Errorf("帖子 %s 的作者 ID 冲突: %w", p.ID, domain.ErrInvalidArgument)
 	}
-	// 仅允许残缺预览记录单向升级为完整记录，防止后续不完整响应覆盖已补全的正文。
-	if _, err = tx.ExecContext(ctx, `INSERT INTO posts(id,url,author_id,author_username,author_name,content,published_at,quoted_post_id,reply_to_post_id,media_json,raw_json,created_at,content_complete) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET url=CASE WHEN excluded.url!='' THEN excluded.url ELSE posts.url END, author_id=CASE WHEN excluded.author_id!='' THEN excluded.author_id ELSE posts.author_id END, author_username=CASE WHEN excluded.author_username!='' THEN excluded.author_username ELSE posts.author_username END, author_name=CASE WHEN excluded.author_name!='' THEN excluded.author_name ELSE posts.author_name END, content=excluded.content, quoted_post_id=COALESCE(excluded.quoted_post_id,posts.quoted_post_id), reply_to_post_id=COALESCE(excluded.reply_to_post_id,posts.reply_to_post_id), media_json=excluded.media_json, raw_json=excluded.raw_json, content_complete=1 WHERE posts.content_complete=0 AND excluded.content_complete=1`, p.ID, p.URL, p.AuthorID, p.AuthorUsername, p.AuthorName, p.Content, p.PublishedAt.UTC().Unix(), quoted, reply, string(media), raw, now.UTC().Unix(), complete); err != nil {
-		return false, err
-	}
-	return exists == 0, nil
+	// 引用预览可能已有完整正文，但缺少本人时间线才提供的作者和关联。
+	upgrade := !complete && !p.ContentIncomplete
+	_, err = tx.ExecContext(ctx, `INSERT INTO posts(
+		id,url,author_id,author_username,author_name,content,published_at,quoted_post_id,
+		reply_to_post_id,media_json,raw_json,created_at,content_complete
+	) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+		url=COALESCE(NULLIF(posts.url,''),excluded.url),
+		author_id=COALESCE(NULLIF(posts.author_id,''),excluded.author_id),
+		author_username=COALESCE(NULLIF(posts.author_username,''),excluded.author_username),
+		author_name=COALESCE(NULLIF(posts.author_name,''),excluded.author_name),
+		quoted_post_id=COALESCE(posts.quoted_post_id,excluded.quoted_post_id),
+		reply_to_post_id=COALESCE(posts.reply_to_post_id,excluded.reply_to_post_id),
+		content=CASE WHEN ? THEN excluded.content ELSE posts.content END,
+		raw_json=CASE WHEN ? THEN excluded.raw_json ELSE posts.raw_json END,
+		media_json=CASE WHEN (? OR COALESCE(posts.media_json,'null') IN ('null','[]'))
+			AND excluded.media_json NOT IN ('null','[]') THEN excluded.media_json ELSE posts.media_json END,
+		content_complete=MAX(posts.content_complete,excluded.content_complete)`,
+		p.ID, p.URL, p.AuthorID, p.AuthorUsername, p.AuthorName, p.Content, p.PublishedAt.UTC().Unix(),
+		quoted, reply, string(media), raw, now.UTC().Unix(), !p.ContentIncomplete, upgrade, upgrade, upgrade)
+	return created, err
 }
 
 // SavePost 在单事务内保存帖子及其最多两层引用，不写入时间线事件。
