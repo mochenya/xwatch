@@ -27,7 +27,7 @@
 | 分类 | 工具名 | 说明 |
 | --- | --- | --- |
 | 分组管理 | `list_groups` / `upsert_group` / `delete_group` | 查询、幂等创建更新及删除分组 |
-| 账号管理 | `list_accounts` / `upsert_account` / `delete_account` / `import_accounts` / `export_accounts` | 查询、维护、批量导入导出监控名单（`upsert_account` 默认 `active=true`） |
+| 账号管理 | `list_accounts` / `upsert_account` / `delete_account` / `import_accounts` / `export_accounts` | 查询、维护、批量导入导出监控名单并保留可选的 `platform_id`（`upsert_account` 默认 `active=true`） |
 | 同步与高频复合 | `sync_timeline` | 单次增量同步全部/分组/单账号（返回统计摘要） |
 | | `sync_and_query_timeline` | 高频一键同步并查询最新动态；默认 `from="24h"`，支持 `only_new=true` 仅返本次新发现事件；部分账号失败时仍返回其余成功动态与失败明细 |
 | 内容查询与直拉 | `query_timeline` | 无状态查询本地时间线；默认 `limit=20`、`include_media=false`、`max_content_chars=1500`，返回 `has_more`、`next_offset`、`server_time` |

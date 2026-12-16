@@ -5,12 +5,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/mochenya/xwatch/internal/domain"
 	"github.com/mochenya/xwatch/internal/store"
 )
+
+var platformIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,31}$`)
 
 // UpsertAccount 创建或更新账号，并追加已有分组关系。
 func (s *DB) UpsertAccount(ctx context.Context, p store.UpsertAccountParams) (domain.Account, error) {
@@ -23,7 +26,26 @@ func (s *DB) UpsertAccount(ctx context.Context, p store.UpsertAccountParams) (do
 		return domain.Account{}, err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO accounts(username,active,created_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(username) DO UPDATE SET active=excluded.active,updated_at=excluded.updated_at`, name, p.Active, p.Now.UTC().Unix(), p.Now.UTC().Unix())
+	if p.PlatformID != "" {
+		if !platformIDPattern.MatchString(p.PlatformID) {
+			return domain.Account{}, fmt.Errorf("平台账号 ID 格式无效: %w", domain.ErrInvalidArgument)
+		}
+		// 迁移名单不能覆盖已有绑定，也不能把旧账号的事件转给同名的新用户。
+		var conflict bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE
+ (username=? AND platform_id IS NOT NULL AND platform_id<>?) OR
+ (platform_id=? AND username<>?))`, name, p.PlatformID, p.PlatformID, name).Scan(&conflict)
+		if err != nil {
+			return domain.Account{}, err
+		}
+		if conflict {
+			return domain.Account{}, fmt.Errorf("账号 @%s 与已有平台 ID 绑定冲突: %w", name, domain.ErrInvalidArgument)
+		}
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO accounts(username,platform_id,active,created_at,updated_at)
+ VALUES(?,NULLIF(?,''),?,?,?) ON CONFLICT(username) DO UPDATE SET
+ platform_id=COALESCE(accounts.platform_id,excluded.platform_id),
+ active=excluded.active,updated_at=excluded.updated_at`, name, p.PlatformID, p.Active, p.Now.UTC().Unix(), p.Now.UTC().Unix())
 	if err != nil {
 		return domain.Account{}, fmt.Errorf("保存账号: %w", err)
 	}

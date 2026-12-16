@@ -81,6 +81,8 @@ func TestIdentityAndErrors(t *testing.T) {
 		status              int
 		want                error
 	}{
+		{"bound empty profile", "42", strings.ReplaceAll(profile, "profile_banners", "profile_images"), "<rss><channel><title>A / @alice</title></channel></rss>", 200, nil},
+		{"unbound empty profile", "", strings.ReplaceAll(profile, "profile_banners", "profile_images"), "<rss><channel><title>A / @alice</title></channel></rss>", 200, domain.ErrUpstreamUnavailable},
 		{"rename", "42", profile, "<rss><channel><title>A / @alice</title></channel></rss>", 200, nil},
 		{"wrong ID", "43", profile, "", 200, domain.ErrUpstreamUnavailable},
 		{"no banner", "", strings.ReplaceAll(profile, "profile_banners", "profile_images"), "", 200, domain.ErrUpstreamUnavailable},

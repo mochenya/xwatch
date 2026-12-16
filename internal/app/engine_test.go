@@ -349,3 +349,31 @@ func TestSyncProgressCallback(t *testing.T) {
 		t.Fatalf("unexpected progress events: %+v", events)
 	}
 }
+
+func TestAccountIdentityMigration(t *testing.T) {
+	ctx := t.Context()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	e := app.New(db, &fakeProvider{}, app.Options{})
+	load := func(name, id string) error {
+		_, err := e.ImportAccounts(ctx, app.AccountsImportDTO{Accounts: []app.ImportAccount{{Username: name, PlatformID: id, Active: true}}})
+		return err
+	}
+	for _, id := range []string{"", "42", "42", ""} {
+		if err := load("alice", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, v := range [][2]string{{"alice", "43"}, {"bob", "42"}, {"alice", "bad"}} {
+		if err := load(v[0], v[1]); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Fatal(err)
+		}
+	}
+	data, err := e.ExportAccounts(ctx)
+	if err != nil || len(data.Accounts) != 1 || data.Accounts[0].PlatformID != "42" {
+		t.Fatalf("%+v %v", data, err)
+	}
+}

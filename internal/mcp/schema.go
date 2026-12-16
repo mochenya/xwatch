@@ -144,9 +144,10 @@ type ImportGroupInput struct {
 
 // ImportAccountInput 描述批量导入中的单个监控账号。
 type ImportAccountInput struct {
-	Username string   `json:"username" jsonschema:"X 账号用户名（必填，自动去除前导 @）。"`
-	Groups   []string `json:"groups,omitempty" jsonschema:"所属分组名称列表（可选）。"`
-	Active   *bool    `json:"active,omitempty" jsonschema:"是否启用监控（可选，默认 true）。"`
+	PlatformID string   `json:"platform_id,omitempty" jsonschema:"已绑定的 X 数字用户 ID，迁移时保留。"`
+	Username   string   `json:"username" jsonschema:"X 账号用户名（必填，自动去除前导 @）。"`
+	Groups     []string `json:"groups,omitempty" jsonschema:"所属分组名称列表（可选）。"`
+	Active     *bool    `json:"active,omitempty" jsonschema:"是否启用监控（可选，默认 true）。"`
 }
 
 // ImportAccountsInput 描述幂等批量导入监控名单的请求。
@@ -172,9 +173,10 @@ type ExportGroupOutput struct {
 
 // ExportAccountOutput 描述导出数据中的账号项。
 type ExportAccountOutput struct {
-	Username string   `json:"username" jsonschema:"X 用户名（不含 @）。"`
-	Groups   []string `json:"groups" jsonschema:"所属分组名称列表。"`
-	Active   bool     `json:"active" jsonschema:"是否启用监控。"`
+	PlatformID string   `json:"platform_id,omitempty" jsonschema:"已绑定的 X 数字用户 ID，迁移时保留。"`
+	Username   string   `json:"username" jsonschema:"X 用户名（不含 @）。"`
+	Groups     []string `json:"groups" jsonschema:"所属分组名称列表。"`
+	Active     bool     `json:"active" jsonschema:"是否启用监控。"`
 }
 
 // ExportAccountsOutput 返回可直接用于 import_accounts 的完整监控名单快照。

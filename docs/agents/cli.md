@@ -23,7 +23,7 @@ CLI 是 `xwatch` 首版交付的下游适配器，基于 `github.com/spf13/cobra
 | `xwatch account list` | `--group <name>` `--all` | 列出监控账号（默认仅启用，`--all` 含停用） |
 | `xwatch account rm <username\|id>` | 无 | 移除监控账号 |
 | `xwatch account import <file\|->` | 无 | 从 JSON 文件或 `stdin` 幂等导入分组与账号 |
-| `xwatch account export` | 无 | 导出当前分组与账号为标准 JSON |
+| `xwatch account export` | 无 | 导出当前分组与账号为标准 JSON，含已绑定的 `platform_id` |
 | `xwatch sync` | `--account <u\|id>` `--group <name>` `--max-pages <N>` `--no-hydrate-articles` | 单次同步：按个人、按分组或全部启用账号（`--account` 与 `--group` 互斥） |
 | `xwatch posts list` | `--group` `--account` `--type <original,quote,repost,reply>` `--time-field <published\|discovered>` `--from` `--to` `--keyword` `--no-media` `--limit <50>` `--offset <0>` | 无状态查询更新（默认 `--time-field published`），返回正文与完整引用上下文 |
 | `xwatch posts get <post-id\|url>` | `--no-media` | 按帖子 ID 或 `/status/<id>` 链接查本地单条帖子及其引用上下文 |

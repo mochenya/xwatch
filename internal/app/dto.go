@@ -39,9 +39,10 @@ type ImportGroup struct {
 
 // ImportAccount 描述可导入的监控账号。
 type ImportAccount struct {
-	Username string   `json:"username"`
-	Groups   []string `json:"groups"`
-	Active   bool     `json:"active"`
+	PlatformID string   `json:"platform_id,omitempty"`
+	Username   string   `json:"username"`
+	Groups     []string `json:"groups"`
+	Active     bool     `json:"active"`
 }
 
 // AccountsImportDTO 是监控名单导入导出的共享格式。

@@ -28,10 +28,11 @@ type Store interface {
 
 // UpsertAccountParams 描述账号资料和需要添加的分组关系。
 type UpsertAccountParams struct {
-	Username string
-	Active   bool
-	Groups   []string
-	Now      time.Time
+	PlatformID string
+	Username   string
+	Active     bool
+	Groups     []string
+	Now        time.Time
 }
 
 // AccountListFilter 限制账号列表的范围。

@@ -35,7 +35,7 @@ func (e *engine) ImportAccounts(ctx context.Context, r AccountsImportDTO) (Impor
 		result.Groups++
 	}
 	for _, a := range r.Accounts {
-		if _, err := e.UpsertAccount(ctx, UpsertAccountRequest{Username: a.Username, Groups: a.Groups, Active: a.Active}); err != nil {
+		if _, err := e.store.UpsertAccount(ctx, store.UpsertAccountParams{Username: a.Username, PlatformID: a.PlatformID, Now: e.opts.Now().UTC(), Groups: a.Groups, Active: a.Active}); err != nil {
 			return result, fmt.Errorf("导入账号 %q（已处理 %d 个账号）: %w", a.Username, result.Accounts, err)
 		}
 		result.Accounts++
@@ -56,7 +56,7 @@ func (e *engine) ExportAccounts(ctx context.Context) (AccountsImportDTO, error) 
 		out.Groups = append(out.Groups, ImportGroup{Name: g.Name, Description: g.Description})
 	}
 	for _, a := range accounts {
-		out.Accounts = append(out.Accounts, ImportAccount{Username: a.Username, Groups: a.Groups, Active: a.Active})
+		out.Accounts = append(out.Accounts, ImportAccount{Username: a.Username, PlatformID: a.PlatformID, Groups: a.Groups, Active: a.Active})
 	}
 	return out, nil
 }

@@ -142,7 +142,7 @@ func (s *service) registerAccountTools(srv *sdkmcp.Server) error {
 			if a.Active != nil {
 				active = *a.Active
 			}
-			dto.Accounts = append(dto.Accounts, app.ImportAccount{Username: a.Username, Groups: a.Groups, Active: active})
+			dto.Accounts = append(dto.Accounts, app.ImportAccount{Username: a.Username, PlatformID: a.PlatformID, Groups: a.Groups, Active: active})
 		}
 		res, err := s.engine.ImportAccounts(ctx, dto)
 		if err != nil {
@@ -187,7 +187,7 @@ func (s *service) registerAccountTools(srv *sdkmcp.Server) error {
 			if groups == nil {
 				groups = []string{}
 			}
-			out.Accounts = append(out.Accounts, ExportAccountOutput{Username: a.Username, Groups: groups, Active: a.Active})
+			out.Accounts = append(out.Accounts, ExportAccountOutput{Username: a.Username, PlatformID: a.PlatformID, Groups: groups, Active: a.Active})
 		}
 		return nil, out, nil
 	})
