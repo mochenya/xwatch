@@ -157,6 +157,8 @@ func (e *engine) syncAccount(ctx context.Context, a domain.Account, r SyncReques
 				return fail(fmt.Errorf("数据源返回的账号 ID 与监控账号不一致"))
 			}
 			profile = page.Profile
+			// 本次翻页也需要沿用首页确认的身份，避免改名后继续读取旧用户名。
+			a.PlatformID, a.Username = profile.PlatformID, profile.Username
 		}
 		newOnPage := 0
 		for _, rec := range page.Records {

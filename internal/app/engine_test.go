@@ -267,8 +267,8 @@ func TestExplicitBackfillAndRename(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 	profile := &provider.AccountProfile{PlatformID: "9", Username: "renamed", DisplayName: "New Name"}
 	f := &fakeProvider{pages: map[string]provider.TimelinePage{
-		"old:":     {Profile: profile, Records: []provider.FetchedRecord{record("a")}, NextCursor: "next"},
-		"old:next": {Profile: profile, Records: []provider.FetchedRecord{record("b")}},
+		"old:":         {Profile: profile, Records: []provider.FetchedRecord{record("a")}, NextCursor: "next"},
+		"renamed:next": {Profile: profile, Records: []provider.FetchedRecord{record("b")}},
 	}}
 	e := app.New(db, f, app.Options{})
 	if _, err = e.UpsertAccount(ctx, app.UpsertAccountRequest{Username: "old", Active: true}); err != nil {
