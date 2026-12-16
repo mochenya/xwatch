@@ -275,15 +275,17 @@ func TestExplicitBackfillAndRename(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 	profile := &provider.AccountProfile{PlatformID: "9", Username: "renamed", DisplayName: "New Name"}
 	f := &fakeProvider{pages: map[string]provider.TimelinePage{
-		"old:":         {Profile: profile, Records: []provider.FetchedRecord{record("a")}, NextCursor: "next"},
-		"renamed:next": {Profile: profile, Records: []provider.FetchedRecord{record("b")}},
+		"old:":           {Profile: profile, Records: []provider.FetchedRecord{record("a")}, NextCursor: "next"},
+		"renamed:next":   {Profile: profile, Records: []provider.FetchedRecord{record("a")}, NextCursor: "third"},
+		"renamed:third":  {Profile: profile, Records: []provider.FetchedRecord{record("a")}, NextCursor: "fourth"},
+		"renamed:fourth": {Profile: profile, Records: []provider.FetchedRecord{record("b")}, NextCursor: "next"},
 	}}
 	e := app.New(db, f, app.Options{})
 	if _, err = e.UpsertAccount(ctx, app.UpsertAccountRequest{Username: "old", Active: true}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := e.Sync(ctx, app.SyncRequest{Account: "old", MaxPages: 2})
-	if err != nil || r.Status != "completed" || r.Results[0].Pages != 2 || r.NewEvents != 2 {
+	r, err := e.Sync(ctx, app.SyncRequest{Account: "old", MaxPages: 5})
+	if err != nil || r.Status != "completed" || r.Results[0].Pages != 4 || r.NewEvents != 2 {
 		t.Fatalf("backfill %+v %v", r, err)
 	}
 	a, err := db.GetAccount(ctx, "9")

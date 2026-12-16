@@ -185,7 +185,8 @@ func (e *engine) syncAccount(ctx context.Context, a domain.Account, r SyncReques
 				oldHits++
 			}
 		}
-		if oldHits >= 2 || newOnPage == 0 || page.NextCursor == "" || cursors[page.NextCursor] {
+		// 首次回填可能连续遇到仅含置顶帖的缓存页，仍可沿新游标找到历史记录。
+		if page.NextCursor == "" || cursors[page.NextCursor] || (history && (oldHits >= 2 || newOnPage == 0)) {
 			break
 		}
 		cursors[page.NextCursor] = true
