@@ -29,6 +29,7 @@ CLI 是 `xwatch` 首版交付的下游适配器，基于 `github.com/spf13/cobra
 | `xwatch posts get <post-id\|url>` | `--no-media` | 按帖子 ID 或 `/status/<id>` 链接查本地单条帖子及其引用上下文 |
 | `xwatch posts fetch <post-id\|url>` | `--no-save` `--no-media` `--no-hydrate-articles` | 按帖子 ID 或 `/status/<id>` 链接直接从上游拉取单帖与完整文章正文（默认写入 `posts` 表，不写入时间线事件） |
 | `xwatch config show` | 无 | 输出合并后的最终生效配置（自动将非空 `mcp.token` 脱敏为 `[REDACTED]`） |
+| `xwatch version` | 无 | 输出构建版本、提交哈希与构建时间（JSON），不读取配置、不打开数据库 |
 | `xwatch mcp stdio` | 无 | 以本地 stdio 模式启动 MCP Server（JSON-RPC 走 `stdin/stdout`，日志走 `stderr`） |
 | `xwatch mcp http` | `--listen` `--path` `--token` `--trusted-proxy` `--allowed-hosts` `--allowed-origins` `--allow-insecure-no-auth` | 启动远程无状态 Streamable HTTP MCP Server（默认 `127.0.0.1:8080/mcp`，附 `/healthz`） |
 

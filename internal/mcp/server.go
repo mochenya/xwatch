@@ -68,7 +68,7 @@ func NewServer(opts Options) (*sdkmcp.Server, error) {
 		return nil, fmt.Errorf("MCP Server 缺少 app.Engine 依赖")
 	}
 	if opts.Version == "" {
-		opts.Version = "0.1.0"
+		opts.Version = "dev"
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now

@@ -92,6 +92,10 @@ func (r *runner) root() *cobra.Command {
 	f.StringVar(&r.format, "log-format", "", "日志格式：text|json（默认 text）")
 	f.BoolVar(&r.compact, "compact", false, "输出紧凑单行 JSON（默认缩进）")
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		// version 只读取构建信息，配置无效或数据库不可用时也必须能输出版本。
+		if cmd.CommandPath() == "xwatch version" {
+			return nil
+		}
 		var o config.Overrides
 		flags := cmd.Flags()
 		if flags.Changed("config") {
@@ -149,7 +153,7 @@ func (r *runner) root() *cobra.Command {
 		r.engine, r.close, err = r.factory(cmd.Context(), c)
 		return err
 	}
-	root.AddCommand(r.groupCmd(), r.accountCmd(), r.syncCmd(), r.postsCmd(), r.configCmd(), r.mcpCmd())
+	root.AddCommand(r.groupCmd(), r.accountCmd(), r.syncCmd(), r.postsCmd(), r.configCmd(), r.mcpCmd(), r.versionCmd())
 	return root
 }
 func (r *runner) write(v any) error {

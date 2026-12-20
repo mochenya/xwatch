@@ -18,6 +18,7 @@ import (
 	"github.com/mochenya/xwatch/internal/provider/fxembed"
 	"github.com/mochenya/xwatch/internal/provider/teapawt"
 	"github.com/mochenya/xwatch/internal/store/sqlite"
+	"github.com/mochenya/xwatch/internal/version"
 )
 
 func newLogger(c config.Config, w io.Writer) *slog.Logger {
@@ -41,7 +42,7 @@ type mcpAdapter struct{}
 
 func (mcpAdapter) RunStdio(ctx context.Context, engine app.Engine, cfg config.Config, in io.Reader, out, stderr io.Writer) error {
 	logger := newLogger(cfg, stderr)
-	srv, err := mcp.NewServer(mcp.Options{Engine: engine, Logger: logger})
+	srv, err := mcp.NewServer(mcp.Options{Engine: engine, Logger: logger, Version: version.Current().Version})
 	if err != nil {
 		return err
 	}
@@ -50,7 +51,7 @@ func (mcpAdapter) RunStdio(ctx context.Context, engine app.Engine, cfg config.Co
 
 func (mcpAdapter) RunHTTP(ctx context.Context, engine app.Engine, cfg config.Config, stderr io.Writer) error {
 	logger := newLogger(cfg, stderr)
-	srv, err := mcp.NewServer(mcp.Options{Engine: engine, Logger: logger})
+	srv, err := mcp.NewServer(mcp.Options{Engine: engine, Logger: logger, Version: version.Current().Version})
 	if err != nil {
 		return err
 	}

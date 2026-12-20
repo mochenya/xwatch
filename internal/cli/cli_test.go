@@ -17,6 +17,7 @@ import (
 	"github.com/mochenya/xwatch/internal/mcp"
 	"github.com/mochenya/xwatch/internal/provider"
 	"github.com/mochenya/xwatch/internal/store/sqlite"
+	"github.com/mochenya/xwatch/internal/version"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -113,6 +114,32 @@ func TestHelpDoesNotOpenDatabase(t *testing.T) {
 		t.Fatalf("help %d %s", code, out.String())
 	}
 }
+func TestVersionDoesNotLoadConfigOrOpenDatabase(t *testing.T) {
+	t.Setenv("XWATCH_CONFIG", "/does-not-exist")
+	origVersion, origCommit, origDate := version.Version, version.Commit, version.Date
+	version.Version, version.Commit, version.Date = "v0.1.0", "916288f", "2026-12-20T08:00:00Z"
+	t.Cleanup(func() {
+		version.Version, version.Commit, version.Date = origVersion, origCommit, origDate
+	})
+
+	var out, stderr bytes.Buffer
+	code := cli.Run(context.Background(), []string{"--compact", "version"}, strings.NewReader(""), &out, &stderr, func(context.Context, config.Config) (app.Engine, func() error, error) {
+		t.Fatal("version opened database")
+		return nil, nil, nil
+	})
+	if code != 0 || stderr.Len() != 0 || strings.Count(out.String(), "\n") != 1 {
+		t.Fatalf("version %d %q %q", code, out.String(), stderr.String())
+	}
+	var got version.Info
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("解析 version 输出: %v", err)
+	}
+	want := version.Info{Version: "v0.1.0", Commit: "916288f", Date: "2026-12-20T08:00:00Z"}
+	if got != want {
+		t.Fatalf("version = %+v, want %+v", got, want)
+	}
+}
+
 func TestInvalidConfig(t *testing.T) {
 	t.Setenv("XWATCH_CONFIG", "/does-not-exist")
 	var out, stderr bytes.Buffer

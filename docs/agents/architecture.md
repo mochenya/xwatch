@@ -31,6 +31,7 @@ cmd/xwatch/            # 程序入口：加载配置、装配依赖、映射退�
 internal/
 ├── domain/            # 领域核心类型、枚举、哨兵错误（零外部依赖）
 ├── config/            # TOML + ENV(XWATCH_*) + CLI Flag 四层配置合并与校验
+├── version/           # 构建版本信息（链接阶段注入，回退 Go 构建信息）
 ├── store/             # Store 接口定义与 sqlite/ 实现（内置版本化 SQL 迁移）
 ├── provider/          # Provider 接口定义与 teapawt/、fxembed/ 实现（HTTP 抓取与内容归一化）
 ├── app/               # 核心 Engine 实现、同步算法、通用时间解析、无状态查询与共享 DTO
