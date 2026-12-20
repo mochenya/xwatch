@@ -8,13 +8,33 @@ xwatch 是本地单机的 X 账号分组监控工具：从公开账号采集时�
 
 ## 安装
 
-需要 Go 1.27.4 或更高版本。在源码目录执行：
+Linux / macOS 推荐使用安装脚本，默认安装到 `~/.local/bin/xwatch`，无需 `sudo`：
 
 ```bash
-go install ./cmd/xwatch
+curl -fsSL https://raw.githubusercontent.com/mochenya/xwatch/main/install.sh | sh
 ```
 
-也可以在源码目录执行 `make build` 生成 `bin/xwatch`，或从 GitHub Releases 下载对应平台归档（Linux/macOS 的 `amd64`、`arm64` 与 Windows 的 `amd64`），用 `checksums.txt` 校验后解压使用。运行 `xwatch version` 查看版本、提交与构建时间；运行 `xwatch --help` 或 `xwatch <命令> --help` 查看参数。
+可指定版本或安装目录：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mochenya/xwatch/main/install.sh \
+  | sh -s -- --version v0.1.0 --install-dir "$HOME/.local/bin"
+```
+
+安装脚本会校验 Release 中的 `checksums.txt` 并原子替换目标文件；若安装目录不在 `PATH` 中，会提示需要添加的环境变量。
+
+也可以使用 Go 1.27.4 或更高版本在源码目录执行 `go install ./cmd/xwatch`、`make build` 生成 `bin/xwatch`，或从 GitHub Releases 手动下载对应平台归档（Linux/macOS 的 `amd64`、`arm64` 与 Windows 的 `amd64`）。
+
+运行 `xwatch version` 查看版本、提交与构建时间；运行 `xwatch --help` 或 `xwatch <命令> --help` 查看参数。
+
+安装脚本可直接安装已发布的 `v0.1.0`；内置的 `xwatch update` 命令从下一个发布版本开始提供。升级时先检查再更新：
+
+```bash
+xwatch update --check
+xwatch update
+```
+
+`xwatch update` 仅支持 Linux/macOS，会校验下载归档的 SHA-256 并原子替换当前可执行文件；正在运行的 MCP Server 需要重启后才会使用新版本。
 
 ## 快速开始
 

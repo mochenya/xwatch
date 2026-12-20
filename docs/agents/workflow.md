@@ -32,6 +32,7 @@
 - 推送代码到 `main` 或创建 Pull Request 时，`.github/workflows/ci.yml` 自动执行 `make check`。
 - 推送 `v*` tag 时，`.github/workflows/release.yml` 先执行 `make check`，再由 GoReleaser 构建 Linux/macOS 的 `amd64`、`arm64` 与 Windows 的 `amd64` 归档、`checksums.txt` 并创建 GitHub Release。已推送的 tag 不再移动，修复问题发布新的补丁版本。
 - 本地预演发布产物可运行 `go run github.com/goreleaser/goreleaser/v2@latest release --snapshot --clean`，产物位于 `dist/`（已忽略）。
+- 根目录 `install.sh` 与 `xwatch update` 都依赖 Release 归档命名 `xwatch_<version>_<os>_<arch>.tar.gz` 与 `checksums.txt`，修改 GoReleaser 归档规则时必须同步检查两者。可用 `sh install.sh --version <tag> --install-dir <临时目录>` 离线验证安装脚本的下载、校验与安装流程（会访问真实 GitHub Release）。
 
 ## Conventional Commits 规范
 
