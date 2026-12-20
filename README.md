@@ -36,6 +36,12 @@ xwatch update
 
 `xwatch update` 仅支持 Linux/macOS，会校验下载归档的 SHA-256 并原子替换当前可执行文件；正在运行的 MCP Server 需要重启后才会使用新版本。
 
+### Agent 安装
+
+把下面这句话发给 Agent 即可：
+
+> 阅读 [README.md](https://github.com/mochenya/xwatch/blob/main/README.md) 和 [SKILL.md](https://github.com/mochenya/xwatch/blob/main/skills/xwatch-cli/SKILL.md)，帮我安装 xwatch。
+
 ## 快速开始
 
 ```bash
