@@ -140,6 +140,24 @@ func TestVersionDoesNotLoadConfigOrOpenDatabase(t *testing.T) {
 	}
 }
 
+func TestUpdateRejectsDevBuildWithoutLoadingConfigOrDatabase(t *testing.T) {
+	t.Setenv("XWATCH_CONFIG", "/does-not-exist")
+	origVersion, origCommit, origDate := version.Version, version.Commit, version.Date
+	version.Version, version.Commit, version.Date = "v0.0.0-20261216133803-916288f0f1a1+dirty", "916288f", "2026-12-20T08:00:00Z"
+	t.Cleanup(func() {
+		version.Version, version.Commit, version.Date = origVersion, origCommit, origDate
+	})
+
+	var out, stderr bytes.Buffer
+	code := cli.Run(context.Background(), []string{"update"}, strings.NewReader(""), &out, &stderr, func(context.Context, config.Config) (app.Engine, func() error, error) {
+		t.Fatal("update opened database")
+		return nil, nil, nil
+	})
+	if code != 1 || out.Len() != 0 || !strings.Contains(stderr.String(), "不是正式发布版本") {
+		t.Fatalf("update %d %q %q", code, out.String(), stderr.String())
+	}
+}
+
 func TestInvalidConfig(t *testing.T) {
 	t.Setenv("XWATCH_CONFIG", "/does-not-exist")
 	var out, stderr bytes.Buffer
