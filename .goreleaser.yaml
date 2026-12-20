@@ -1,0 +1,48 @@
+version: 2
+
+project_name: xwatch
+
+builds:
+  - main: ./cmd/xwatch
+    binary: xwatch
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    flags:
+      - -trimpath
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    ldflags:
+      - -s -w
+      - -X github.com/mochenya/xwatch/internal/version.Version={{ .Tag }}
+      - -X github.com/mochenya/xwatch/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/mochenya/xwatch/internal/version.Date={{ .CommitDate }}
+
+archives:
+  - name_template: "xwatch_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+gomod:
+  proxy: true
+
+changelog:
+  use: github

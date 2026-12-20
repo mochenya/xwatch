@@ -26,6 +26,13 @@
 | `make build` | `go build -o bin/xwatch ./cmd/xwatch` | 构建本地可执行文件 |
 | `make check` | `fmt-check + vet + test + build` | **开发/提交前必跑的一键门禁** |
 
+## 版本发布
+
+- 版本号的唯一来源是 Git tag（`vX.Y.Z`），不在仓库内维护版本文件；GoReleaser 通过 `-ldflags` 将 tag、提交哈希与提交时间注入 `internal/version`。未注入时 `xwatch version` 回退读取 Go 模块构建信息（无可用信息时显示 `dev`），`go install ...@vX.Y.Z` 因此也能显示正确版本。
+- 推送代码到 `main` 或创建 Pull Request 时，`.github/workflows/ci.yml` 自动执行 `make check`。
+- 推送 `v*` tag 时，`.github/workflows/release.yml` 先执行 `make check`，再由 GoReleaser 构建 Linux/macOS 的 `amd64`、`arm64` 与 Windows 的 `amd64` 归档、`checksums.txt` 并创建 GitHub Release。已推送的 tag 不再移动，修复问题发布新的补丁版本。
+- 本地预演发布产物可运行 `go run github.com/goreleaser/goreleaser/v2@latest release --snapshot --clean`，产物位于 `dist/`（已忽略）。
+
 ## Conventional Commits 规范
 
 提交信息统一格式：

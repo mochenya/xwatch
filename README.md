@@ -14,7 +14,7 @@ xwatch 是本地单机的 X 账号分组监控工具：从公开账号采集时�
 go install ./cmd/xwatch
 ```
 
-也可以在源码目录执行 `make build`，生成 `bin/xwatch`。运行 `xwatch --help` 或 `xwatch <命令> --help` 查看参数。
+也可以在源码目录执行 `make build` 生成 `bin/xwatch`，或从 GitHub Releases 下载对应平台归档（Linux/macOS 的 `amd64`、`arm64` 与 Windows 的 `amd64`），用 `checksums.txt` 校验后解压使用。运行 `xwatch version` 查看版本、提交与构建时间；运行 `xwatch --help` 或 `xwatch <命令> --help` 查看参数。
 
 ## 快速开始
 
