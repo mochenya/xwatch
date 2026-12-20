@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/mochenya/xwatch)](https://github.com/mochenya/xwatch/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/mochenya/xwatch/ci.yml?branch=main)](https://github.com/mochenya/xwatch/actions/workflows/ci.yml)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/mochenya/xwatch)](go.mod)
-[![License](https://img.shields.io/github/license/mochenya/xwatch)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 本地单机的 X（Twitter）账号分组监控工具。从公开账号采集时间线到 SQLite，通过 CLI 与 MCP Server 提供无状态查询和多端接入。
 
@@ -171,4 +171,4 @@ allowed_origins = []
 - [MCP 契约](docs/agents/mcp.md)
 - [架构与模块边界](docs/agents/architecture.md)
 - [Agent Skill](skills/xwatch-cli/SKILL.md)
-- [MIT License](LICENSE)
+- [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
