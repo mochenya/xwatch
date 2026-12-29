@@ -70,11 +70,11 @@ xwatch account import accounts.json
 
 将 `example` 替换为要监控的公开账号。同步需要网络；首次默认只抓取一页，增量默认最多五页，可通过 `--max-pages` 调整。查询、名单管理及导入导出使用本地数据库。删除分组会保留账号；删除账号会删除其时间线事件，但保留帖子。
 
-业务结果以 JSON 输出到标准输出，诊断和日志输出到标准错误；`--compact` 可输出单行 JSON。同步部分账号失败时仍输出完整结果并返回退出码 `4`，其他退出码见 [CLI 契约](docs/agents/cli.md)。
+业务结果以 JSON 输出到标准输出，诊断和日志输出到标准错误；`--compact` 可输出单行 JSON。同步部分账号失败时仍输出完整结果并返回退出码 `4`，其他退出码见 [CLI 契约](docs/agents/interfaces.md)。
 
 ## MCP Server
 
-内置 Model Context Protocol 服务，支持本地 `stdio` 与远程无状态 `Streamable HTTP`（兼容 MCP `2026-07-28` 及 `2025-11-25` 等旧版客户端），详见 [MCP 契约](docs/agents/mcp.md)。
+内置 Model Context Protocol 服务，支持本地 `stdio` 与远程无状态 `Streamable HTTP`（兼容 MCP `2026-07-28` 及 `2025-11-25` 等旧版客户端），详见 [MCP 契约](docs/agents/interfaces.md)。
 
 ```bash
 # 本地 Agent 通过 stdio 直连
@@ -96,7 +96,7 @@ XWATCH_MCP_TOKEN="your-secret-token" xwatch mcp http \
 - **未指定数据源**：无需修改配置；单独保留旧的 `[fxembed]` 配置段不会启用旧源。
 - **显式指定旧源**：请把 TOML 顶层的 `provider = "fxembed"` 改为 `provider = "teapawt"`。若设置了环境变量 `XWATCH_PROVIDER=fxembed`，请移除它或改为 `teapawt`（环境变量优先于配置文件）。
 
-切换数据源无需迁移数据库或重新添加账号。FxEmbed 适配器仅为兼容旧配置而保留，RSS 请求失败时不会自动回退到旧源。RSS 的回复覆盖、视频、翻页和文章补全限制见 [RSS 与 FxEmbed 的差异](docs/agents/teapawt.md)。
+切换数据源无需迁移数据库或重新添加账号。FxEmbed 适配器仅为兼容旧配置而保留，RSS 请求失败时不会自动回退到旧源。RSS 的回复覆盖、视频、翻页和文章补全限制见 [Teapawt 数据源](docs/agents/architecture.md#teapawt-rss-数据源)。
 
 ## 配置
 
@@ -163,12 +163,12 @@ allowed_origins = []
 
 ## 开发验证
 
-`make check` 执行格式检查、静态检查、离线竞态测试和构建。可通过 `XWATCH_LIVE_ACCOUNT=<公开账号> make test-live` 单独验证真实数据源；该测试不包含在默认门禁中。
+`make check` 执行格式检查、静态检查、离线竞态测试和构建。`make test-live` 仅探测旧版 FxEmbed（需 `XWATCH_LIVE_ACCOUNT=<公开账号>`），不在默认门禁中；验证当前默认 Teapawt 请用临时数据库路径运行真实 CLI。
 
 ## 文档
 
-- [CLI 契约](docs/agents/cli.md)
-- [MCP 契约](docs/agents/mcp.md)
-- [架构与模块边界](docs/agents/architecture.md)
+- [架构、数据源与演进方向](docs/agents/architecture.md)
+- [CLI 与 MCP 契约](docs/agents/interfaces.md)
+- [开发规范与流程](docs/agents/development.md)
 - [Agent Skill](skills/xwatch-cli/SKILL.md)
 - [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)

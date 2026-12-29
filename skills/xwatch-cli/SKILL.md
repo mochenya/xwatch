@@ -61,4 +61,4 @@ curl -fsSL https://github.com/mochenya/xwatch/raw/refs/heads/main/install.sh | s
 - `account rm`：删除账号及其时间线事件，保留规范帖子；`group rm`：删除分组及成员关系，保留账号和帖子。
 - `account import` 中途失败时，之前已处理的分组和账号仍会保留，但命令报错，不输出成功结果 JSON。
 
-全部参数、时间语法与全局配置优先级见 [references/commands.md](references/commands.md)；JSON 响应字段与解读见 [references/output.md](references/output.md)；数据源、Sync/抓取异常排查与上游限制见 [references/providers.md](references/providers.md)。在 xwatch 源码仓库内工作时，CLI 契约以仓库的 `docs/agents/cli.md` 为准。
+全部参数、时间语法与全局配置优先级见 [references/commands.md](references/commands.md)；JSON 响应字段与解读见 [references/output.md](references/output.md)；数据源、Sync/抓取异常排查与上游限制见 [references/providers.md](references/providers.md)。在 xwatch 源码仓库内工作时，CLI 契约以仓库的 `docs/agents/interfaces.md` 为准。

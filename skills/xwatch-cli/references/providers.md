@@ -27,4 +27,4 @@ CLI 当前可用的数据源只有两种：默认的 Teapawt RSS，以及为兼�
 4. 只验证单帖上游抓取、不想写入本地库时用 `xwatch posts fetch <id|url> --no-save --no-media`。它仍会联网，且不写入 `posts`、监控名单或时间线事件。
 5. 若是实例不可用或限流，按第 1 步切换 `XWATCH_TEAPAWT_BASE_URL` 后重试；不要改用自动回退或未配置的数据源。
 
-协议细节和实例切换背景见仓库文档 [docs/agents/teapawt.md](https://github.com/mochenya/xwatch/blob/main/docs/agents/teapawt.md) 与 [README 配置](https://github.com/mochenya/xwatch/blob/main/README.md#配置)。
+协议细节和实例切换背景见仓库文档 [Teapawt 数据源](https://github.com/mochenya/xwatch/blob/main/docs/agents/architecture.md#teapawt-rss-数据源) 与 [README 配置](https://github.com/mochenya/xwatch/blob/main/README.md#配置)。
