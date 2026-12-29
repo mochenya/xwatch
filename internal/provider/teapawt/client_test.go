@@ -199,3 +199,116 @@ func TestRSSProxyLinks(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 }
+
+func TestRSSFirstDeferCursor(t *testing.T) {
+	t.Run("fast path single request", func(t *testing.T) {
+		var paths []string
+		c := server(t, func(w http.ResponseWriter, r *http.Request) {
+			paths = append(paths, r.URL.Path)
+			fmt.Fprint(w, `<rss><channel><title>Alice Display / @Alice</title><item><link>/Alice/status/1</link><description>hi</description><pubDate>Mon, 07 Dec 2026 20:31:23 GMT</pubDate></item></channel></rss>`)
+		})
+		page, err := c.FetchTimeline(t.Context(), provider.FetchTimelineRequest{
+			PlatformID:  "42",
+			Username:    "alice",
+			DeferCursor: true,
+		})
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if len(paths) != 1 || paths[0] != "/alice/rss" {
+			t.Fatalf("expected single /alice/rss call, got %v", paths)
+		}
+		if !page.CursorDeferred || page.NextCursor != "" {
+			t.Fatalf("expected deferred cursor, got %+v", page)
+		}
+		if page.Profile == nil || page.Profile.PlatformID != "42" || page.Profile.Username != "Alice" || page.Profile.DisplayName != "Alice Display" {
+			t.Fatalf("unexpected profile: %+v", page.Profile)
+		}
+	})
+
+	t.Run("fallback to profile on 404 rename", func(t *testing.T) {
+		var paths []string
+		c := server(t, func(w http.ResponseWriter, r *http.Request) {
+			paths = append(paths, r.URL.Path)
+			switch r.URL.Path {
+			case "/old/rss":
+				w.WriteHeader(http.StatusNotFound)
+			case "/i/user/42":
+				fmt.Fprint(w, profile)
+			case "/alice/rss":
+				fmt.Fprint(w, `<rss><channel><title>Alice / @alice</title></channel></rss>`)
+			default:
+				t.Errorf("unexpected %s", r.URL)
+			}
+		})
+		page, err := c.FetchTimeline(t.Context(), provider.FetchTimelineRequest{
+			PlatformID:  "42",
+			Username:    "old",
+			DeferCursor: true,
+		})
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if page.CursorDeferred || page.NextCursor != "a+b" || page.Profile.Username != "alice" {
+			t.Fatalf("unexpected page: %+v", page)
+		}
+		if strings.Join(paths, ",") != "/old/rss,/i/user/42,/alice/rss" {
+			t.Fatalf("unexpected paths: %v", paths)
+		}
+	})
+
+	t.Run("fallback on title mismatch", func(t *testing.T) {
+		var paths []string
+		c := server(t, func(w http.ResponseWriter, r *http.Request) {
+			paths = append(paths, r.URL.Path)
+			switch r.URL.Path {
+			case "/old/rss":
+				fmt.Fprint(w, `<rss><channel><title>Other / @other</title></channel></rss>`)
+			case "/i/user/42":
+				fmt.Fprint(w, profile)
+			case "/alice/rss":
+				fmt.Fprint(w, `<rss><channel><title>Alice / @alice</title></channel></rss>`)
+			}
+		})
+		page, err := c.FetchTimeline(t.Context(), provider.FetchTimelineRequest{
+			PlatformID:  "42",
+			Username:    "old",
+			DeferCursor: true,
+		})
+		if err != nil || page.CursorDeferred || page.Profile.Username != "alice" {
+			t.Fatalf("unexpected %+v %v", page, err)
+		}
+	})
+
+	t.Run("no fallback on 429", func(t *testing.T) {
+		var paths []string
+		c := server(t, func(w http.ResponseWriter, r *http.Request) {
+			paths = append(paths, r.URL.Path)
+			w.WriteHeader(http.StatusTooManyRequests)
+		})
+		_, err := c.FetchTimeline(t.Context(), provider.FetchTimelineRequest{
+			PlatformID:  "42",
+			Username:    "alice",
+			DeferCursor: true,
+		})
+		if !errors.Is(err, domain.ErrRateLimited) || len(paths) != 1 {
+			t.Fatalf("expected single 429 failure, got paths=%v err=%v", paths, err)
+		}
+	})
+
+	t.Run("resolve next cursor", func(t *testing.T) {
+		c := server(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/i/user/42" {
+				t.Errorf("unexpected %s", r.URL)
+			}
+			fmt.Fprint(w, profile)
+		})
+		p, cursor, err := c.ResolveNextCursor(t.Context(), provider.FetchTimelineRequest{
+			PlatformID: "42",
+			Username:   "old",
+		})
+		if err != nil || cursor != "a+b" || p.Username != "alice" || p.PlatformID != "42" {
+			t.Fatalf("unexpected %+v cursor=%q err=%v", p, cursor, err)
+		}
+	})
+}

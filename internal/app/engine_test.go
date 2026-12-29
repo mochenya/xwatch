@@ -11,6 +11,7 @@ import (
 	"github.com/mochenya/xwatch/internal/app"
 	"github.com/mochenya/xwatch/internal/domain"
 	"github.com/mochenya/xwatch/internal/provider"
+	"github.com/mochenya/xwatch/internal/store"
 	"github.com/mochenya/xwatch/internal/store/sqlite"
 )
 
@@ -375,5 +376,87 @@ func TestAccountIdentityMigration(t *testing.T) {
 	data, err := e.ExportAccounts(ctx)
 	if err != nil || len(data.Accounts) != 1 || data.Accounts[0].PlatformID != "42" {
 		t.Fatalf("%+v %v", data, err)
+	}
+}
+
+type deferredCursorProvider struct {
+	fakeProvider
+	deferCalls   []bool
+	resolveCalls int
+	cursor       string
+	resolved     provider.AccountProfile
+}
+
+func (d *deferredCursorProvider) FetchTimeline(ctx context.Context, r provider.FetchTimelineRequest) (provider.TimelinePage, error) {
+	d.mu.Lock()
+	d.deferCalls = append(d.deferCalls, r.DeferCursor)
+	d.mu.Unlock()
+	p, err := d.fakeProvider.FetchTimeline(ctx, r)
+	if err == nil && r.DeferCursor {
+		p.NextCursor = ""
+		p.CursorDeferred = true
+	}
+	return p, err
+}
+
+func (d *deferredCursorProvider) ResolveNextCursor(_ context.Context, r provider.FetchTimelineRequest) (provider.AccountProfile, string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.resolveCalls++
+	return d.resolved, d.cursor, nil
+}
+
+func TestDeferredCursorLazyResolution(t *testing.T) {
+	ctx := t.Context()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.UpsertAccount(ctx, store.UpsertAccountParams{Username: "alice", Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.GetAccount(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.UpdateAccountIdentity(ctx, a.ID, "42", "alice", "Alice Kept", time.Unix(1700000000, 0).UTC()); err != nil {
+		t.Fatal(err)
+	}
+
+	p := &deferredCursorProvider{
+		fakeProvider: fakeProvider{
+			pages: map[string]provider.TimelinePage{
+				"alice:":   {Profile: &provider.AccountProfile{PlatformID: "42", Username: "alice"}, Records: []provider.FetchedRecord{record("1")}},
+				"alice:p2": {Profile: &provider.AccountProfile{PlatformID: "42", Username: "alice"}, Records: []provider.FetchedRecord{record("2")}},
+			},
+		},
+		cursor:   "p2",
+		resolved: provider.AccountProfile{PlatformID: "42", Username: "alice", DisplayName: "Alice Resolved"},
+	}
+	e := app.New(db, p, app.Options{DefaultMaxPages: 5})
+
+	// 单页同步不应触发 ResolveNextCursor，且应保留已有 DisplayName。
+	r, err := e.Sync(ctx, app.SyncRequest{Account: "alice", MaxPages: 1})
+	if err != nil || r.Status != "completed" || p.resolveCalls != 0 {
+		t.Fatalf("single page sync: res=%+v resolveCalls=%d err=%v", r, p.resolveCalls, err)
+	}
+	got, err := db.GetAccount(ctx, "42")
+	if err != nil || got.DisplayName != "Alice Kept" {
+		t.Fatalf("display name overwritten: %+v %v", got, err)
+	}
+
+	// 多页增量同步在首页全为新帖时应按需调用 ResolveNextCursor 并继续翻页。
+	p.pages["alice:"] = provider.TimelinePage{
+		Profile: &provider.AccountProfile{PlatformID: "42", Username: "alice"},
+		Records: []provider.FetchedRecord{record("10"), record("11")},
+	}
+	p.pages["alice:p2"] = provider.TimelinePage{
+		Profile: &provider.AccountProfile{PlatformID: "42", Username: "alice"},
+		Records: []provider.FetchedRecord{record("1")},
+	}
+	r, err = e.Sync(ctx, app.SyncRequest{Account: "alice", MaxPages: 5})
+	if err != nil || r.Status != "completed" || p.resolveCalls != 1 || r.Results[0].Pages != 2 {
+		t.Fatalf("multi page sync: res=%+v resolveCalls=%d err=%v", r, p.resolveCalls, err)
 	}
 }

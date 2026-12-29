@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -110,24 +111,93 @@ type item struct {
 	Raw         string `xml:",innerxml"`
 }
 
-// FetchTimeline 用同一游标读取资料页与 RSS，按账号校验整页后交给同步引擎。
+// ResolveNextCursor 通过公开资料页补查下一页游标与最新账号身份。
+func (c *Client) ResolveNextCursor(ctx context.Context, r provider.FetchTimelineRequest) (provider.AccountProfile, string, error) {
+	q := url.Values{}
+	if r.Cursor != "" {
+		q.Set("cursor", r.Cursor)
+	}
+	return c.profile(ctx, r, q)
+}
+
+func (c *Client) fetchRSS(ctx context.Context, username string, q url.Values) (feed, error) {
+	data, err := c.http.Get(ctx, "/"+username+"/rss", q)
+	if err != nil {
+		return feed{}, err
+	}
+	var f feed
+	if err = xml.Unmarshal(data, &f); err != nil {
+		return feed{}, invalid("RSS 格式错误")
+	}
+	return f, nil
+}
+
+// feedTitleMatches 校验 RSS 频道标题是否属于目标账号，并提取展示名与规范用户名大小写。
+func feedTitleMatches(title, username string) (displayName, canonical string, ok bool) {
+	suffix := " / @" + username
+	if len(title) < len(suffix) || !strings.EqualFold(title[len(title)-len(suffix):], suffix) {
+		return "", "", false
+	}
+	return strings.TrimSpace(title[:len(title)-len(suffix)]), title[len(title)-len(username):], true
+}
+
+func (c *Client) parseFeed(p provider.AccountProfile, next string, f feed, cursorDeferred bool) (provider.TimelinePage, error) {
+	page := provider.TimelinePage{Profile: &p, NextCursor: next, CursorDeferred: cursorDeferred}
+	for _, it := range f.Items {
+		rec, err := it.record(p)
+		if err != nil {
+			return provider.TimelinePage{}, err
+		}
+		for post := &rec.Post; post != nil; post = post.QuotedPost {
+			// 实例代理只负责跳转，正文应能在更换实例后继续使用。
+			post.Content = strings.ReplaceAll(post.Content, c.proxyPrefix, "https://t.co/")
+			// 仅含短链时 RSS 可能隐藏整篇文章，交由现有补全策略核实。
+			if shortLinkOnly.MatchString(post.Content) {
+				post.ContentIncomplete = true
+			}
+		}
+		page.Records = append(page.Records, rec)
+	}
+	return page, nil
+}
+
+// FetchTimeline 用同一游标读取资料页与 RSS，按账号校验整页后交给同步引擎；
+// 已绑定账号在允许延迟游标的首页优先直拉 RSS，未改名且无需翻页时省去一次资料页请求。
 func (c *Client) FetchTimeline(ctx context.Context, r provider.FetchTimelineRequest) (provider.TimelinePage, error) {
 	var page provider.TimelinePage
 	q := url.Values{}
 	if r.Cursor != "" {
 		q.Set("cursor", r.Cursor)
 	}
+	if r.DeferCursor && r.PlatformID != "" && r.Cursor == "" && r.Username != "" {
+		if !numeric.MatchString(r.PlatformID) {
+			return page, domain.ErrInvalidArgument
+		}
+		username, err := domain.NormalizeUsername(r.Username)
+		if err != nil {
+			return page, err
+		}
+		f, rssErr := c.fetchRSS(ctx, username, q)
+		if rssErr == nil {
+			if displayName, canonical, ok := feedTitleMatches(f.Title, username); ok {
+				p := provider.AccountProfile{PlatformID: r.PlatformID, Username: canonical, DisplayName: displayName}
+				return c.parseFeed(p, "", f, true)
+			}
+			// 频道标题不匹配说明可能改名或重定向到异常页，回退到资料页按平台 ID 核验。
+		} else if !errors.Is(rssErr, domain.ErrNotFound) {
+			return page, rssErr
+		}
+	}
 	p, next, err := c.profile(ctx, r, q)
 	if err != nil {
 		return page, err
 	}
-	data, err := c.http.Get(ctx, "/"+p.Username+"/rss", q)
+	f, err := c.fetchRSS(ctx, p.Username, q)
 	if err != nil {
 		return page, err
 	}
-	var f feed
-	if err = xml.Unmarshal(data, &f); err != nil || !strings.HasSuffix(strings.ToLower(f.Title), " / @"+strings.ToLower(p.Username)) {
-		return page, invalid("RSS 格式或账号不匹配")
+	if _, _, ok := feedTitleMatches(f.Title, p.Username); !ok {
+		return page, invalid("RSS 账号不匹配")
 	}
 	if p.PlatformID == "" {
 		p.PlatformID, err = c.resolveID(ctx, p.Username, f.Items)
@@ -135,24 +205,7 @@ func (c *Client) FetchTimeline(ctx context.Context, r provider.FetchTimelineRequ
 			return page, err
 		}
 	}
-	page.Profile = &p
-	page.NextCursor = next
-	for _, it := range f.Items {
-		rec, err := it.record(p)
-		if err != nil {
-			return provider.TimelinePage{}, err
-		}
-		for p := &rec.Post; p != nil; p = p.QuotedPost {
-			// 实例代理只负责跳转，正文应能在更换实例后继续使用。
-			p.Content = strings.ReplaceAll(p.Content, c.proxyPrefix, "https://t.co/")
-			// 仅含短链时 RSS 可能隐藏整篇文章，交由现有补全策略核实。
-			if shortLinkOnly.MatchString(p.Content) {
-				p.ContentIncomplete = true
-			}
-		}
-		page.Records = append(page.Records, rec)
-	}
-	return page, nil
+	return c.parseFeed(p, next, f, false)
 }
 
 // 无横幅时仅从本人帖子核对作者，转发链接指向的作者可能属于其他账号。

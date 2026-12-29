@@ -31,22 +31,26 @@ func New(baseURL, userAgent string, timeout, interval time.Duration) *Client {
 
 // Get 从实例读取有大小限制的响应，所有调用共享请求间隔。
 func (c *Client) Get(ctx context.Context, path string, query url.Values) ([]byte, error) {
+	// 仅在锁内预约发送时间槽，睡眠放在锁外，避免并发请求与取消操作串行阻塞在互斥锁上。
 	c.mu.Lock()
-	wait := time.Until(c.next)
-	if wait > 0 {
+	now := time.Now()
+	slot := c.next
+	if now.After(slot) {
+		slot = now
+	}
+	c.next = slot.Add(c.interval)
+	c.mu.Unlock()
+	if wait := time.Until(slot); wait > 0 {
 		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
 			if !timer.Stop() {
 				<-timer.C
 			}
-			c.mu.Unlock()
 			return nil, ctx.Err()
 		case <-timer.C:
 		}
 	}
-	c.next = time.Now().Add(c.interval)
-	c.mu.Unlock()
 	target := c.baseURL + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()

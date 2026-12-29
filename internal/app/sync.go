@@ -147,7 +147,13 @@ func (e *engine) syncAccount(ctx context.Context, a domain.Account, r SyncReques
 	oldHits := 0
 	var profile *provider.AccountProfile
 	for result.Pages < max {
-		page, err := e.provider.FetchTimeline(ctx, provider.FetchTimelineRequest{PlatformID: a.PlatformID, Username: a.Username, Cursor: cursor})
+		req := provider.FetchTimelineRequest{
+			PlatformID:  a.PlatformID,
+			Username:    a.Username,
+			Cursor:      cursor,
+			DeferCursor: cursor == "" && a.PlatformID != "" && a.Username != "",
+		}
+		page, err := e.provider.FetchTimeline(ctx, req)
 		if err != nil {
 			return fail(fmt.Errorf("获取时间线: %w", err))
 		}
@@ -156,9 +162,13 @@ func (e *engine) syncAccount(ctx context.Context, a domain.Account, r SyncReques
 			if a.PlatformID != "" && a.PlatformID != page.Profile.PlatformID {
 				return fail(fmt.Errorf("数据源返回的账号 ID 与监控账号不一致"))
 			}
-			profile = page.Profile
+			merged := *page.Profile
+			if merged.DisplayName == "" {
+				merged.DisplayName = a.DisplayName
+			}
+			profile = &merged
 			// 本次翻页也需要沿用首页确认的身份，避免改名后继续读取旧用户名。
-			a.PlatformID, a.Username = profile.PlatformID, profile.Username
+			a.PlatformID, a.Username, a.DisplayName = merged.PlatformID, merged.Username, merged.DisplayName
 		}
 		newOnPage := 0
 		for _, rec := range page.Records {
@@ -186,11 +196,39 @@ func (e *engine) syncAccount(ctx context.Context, a domain.Account, r SyncReques
 			}
 		}
 		// 首次回填可能连续遇到仅含置顶帖的缓存页，仍可沿新游标找到历史记录。
-		if page.NextCursor == "" || cursors[page.NextCursor] || (history && (oldHits >= 2 || newOnPage == 0)) {
+		if result.Pages >= max || (history && (oldHits >= 2 || newOnPage == 0)) {
 			break
 		}
-		cursors[page.NextCursor] = true
-		cursor = page.NextCursor
+		nextCursor := page.NextCursor
+		if nextCursor == "" && page.CursorDeferred {
+			resolver, ok := e.provider.(provider.CursorResolver)
+			if !ok {
+				break
+			}
+			// 首页确定需要翻页时才补查资料页游标，避免日常增量同步多发一次请求。
+			resolved, resolvedCursor, err := resolver.ResolveNextCursor(ctx, provider.FetchTimelineRequest{
+				PlatformID: a.PlatformID,
+				Username:   a.Username,
+				Cursor:     cursor,
+			})
+			if err != nil {
+				return fail(fmt.Errorf("获取翻页游标: %w", err))
+			}
+			if a.PlatformID != "" && resolved.PlatformID != "" && a.PlatformID != resolved.PlatformID {
+				return fail(fmt.Errorf("数据源返回的账号 ID 与监控账号不一致"))
+			}
+			if resolved.DisplayName == "" {
+				resolved.DisplayName = a.DisplayName
+			}
+			profile = &resolved
+			a.PlatformID, a.Username, a.DisplayName = resolved.PlatformID, resolved.Username, resolved.DisplayName
+			nextCursor = resolvedCursor
+		}
+		if nextCursor == "" || cursors[nextCursor] {
+			break
+		}
+		cursors[nextCursor] = true
+		cursor = nextCursor
 	}
 	if profile != nil {
 		if err = e.store.UpdateAccountIdentity(ctx, a.ID, profile.PlatformID, profile.Username, profile.DisplayName, e.opts.Now().UTC()); err != nil {
