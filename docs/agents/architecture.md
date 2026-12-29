@@ -23,17 +23,22 @@
 ## 核心模块树
 
 ```text
-cmd/xwatch/            # 入口：加载配置、装配依赖、映射退出码
+cmd/xwatch/                # 依赖装配与退出码映射
 internal/
-├── domain/            # 领域类型、枚举、哨兵错误（零外部依赖）
-├── config/            # TOML + ENV(XWATCH_*) + CLI Flag 配置合并与校验
-├── version/           # 构建版本信息
-├── selfupdate/        # 基于 GitHub Releases 的自更新
-├── store/             # Store 接口与 sqlite/ 实现（内置版本化迁移）
-├── provider/          # Provider 接口与 teapawt/、fxembed/ 实现
-├── app/               # Engine 实现、同步算法、时间解析、无状态查询与 DTO
-├── cli/               # Cobra CLI 适配器
-└── mcp/               # MCP 适配器（Tools、stdio 与 Streamable HTTP）
+├── cli/
+├── mcp/
+├── app/
+├── store/
+│   └── sqlite/            # 内置版本化迁移
+├── provider/
+│   ├── internal/
+│   │   └── httpclient/    # 共用限速 HTTP 客户端
+│   ├── teapawt/           # 默认源：公开资料 HTML + RSS + 单帖页
+│   └── fxembed/           # 旧版保留（时间线接口已失效）
+├── domain/                # 零依赖
+├── config/
+├── selfupdate/
+└── version/
 ```
 
 ## 单向依赖规则
